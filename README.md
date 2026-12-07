@@ -1,4 +1,4 @@
-# ClockSeconds-fork｜時間顯示秒數
+# ClockSeconds-Fork｜時間顯示秒數
 
 **這是 MTH-96 的個人自用 fork。** 基於 kelebao（阿不1299）的 ClockSeconds 原版 v1.6.36 系列及上游提交 `68683d33`。原版是讓 Android 狀態列時鐘顯示秒數的 LSPosed 模組，提供逐位配色、漸層、網路時間浮窗與定時任務。 [原版倉庫](https://github.com/kelebao/ClockSeconds) · [原版 v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36)
 
@@ -8,9 +8,9 @@
 
 ## Fork 新增功能
 
-以下是自用版本的功能紀錄。公開版本與 APK 下載資訊以此倉庫的發行頁為準。 [公開 Releases](https://github.com/MTH-96/ClockSeconds/releases)
+[下載 ClockSeconds-Fork v1.1](https://github.com/MTH-96/ClockSeconds-Fork/releases/tag/v1.1)
 
-### v1.1 開發版
+### v1.1
 
 - **電量顏色專頁**。從設定首頁進入，預覽深色與淺色背景，並用百分比滑桿檢視各電量區間的效果。
 - **電量門檻獨立自動切換深淺配色**。低、中、高共用兩個電量門檻，可為兩種背景各自指定三段顏色。電量會依狀態列背景切換配色，開關可獨立於時間自適應設定。
@@ -25,11 +25,11 @@
 
 ## 安裝
 
-1. 公開版發行後，依 LSPosed 版本選用 Legacy 或 API 102 APK。 [公開 Releases](https://github.com/MTH-96/ClockSeconds/releases)
+1. 依 LSPosed 版本選用 Legacy 或 API 102 APK。 [發行頁](https://github.com/MTH-96/ClockSeconds-Fork/releases/tag/v1.1)
 2. 在 LSPosed 啟用模組，勾選「系統介面」作用域（`com.android.systemui`）。
 3. 初次安裝或更新 APK 後重啟 SystemUI。可從 LSPosed 管理器開啟模組設定。
 
-[原版繁體中文使用指南](docs/README_zh-TW.md) · [English guide](docs/README_EN.md)
+[更新紀錄](CHANGELOG.md) · [繁體中文使用指南](docs/README_zh-TW.md) · [简体中文](docs/README_zh-CN.md) · [English](docs/README_EN.md)
 
 <details>
 <summary>原版功能一覽</summary>
@@ -57,4 +57,4 @@
 
 ## 作者與授權
 
-原版作者為 **kelebao（阿不1299）**，fork 由 **MTH-96** 維護。原版 README 標示採 MIT 授權，本 fork 沿用該授權。 [原版專案](https://github.com/kelebao/ClockSeconds)
+原版作者為 **kelebao（阿不1299）**，fork 由 **MTH-96** 維護。本 fork 沿用 MIT 授權。 [授權與版權聲明](LICENSE)

@@ -61,7 +61,7 @@ TEXTS = {
         'cap_grad': 'Gradient: start colour to end colour, 6 presets or custom ends',
         'h_install': 'Install',
         'install': [
-            'Download the latest APK from [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'Download the latest APK from [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'Enable the module in **LSPosed** and scope it to **System UI** (`com.android.systemui`)',
             'Restart the SystemUI process, or reboot the device',
             'Open the settings screen from the **LSPosed manager** (no launcher icon is created)',
@@ -170,7 +170,7 @@ TEXTS = {
                   '`CONFIG CLOCK:` to see whether the clock class or resource name matches the detection rules.'),
         ],
         'h_feedback': 'Feedback',
-        'feedback': 'Questions, ideas or reports? Open a [GitHub issue](https://github.com/kelebao/ClockSeconds/issues) — I answer quickly.',
+        'feedback': 'Questions, ideas or reports? Open a [GitHub issue](https://github.com/MTH-96/ClockSeconds-Fork/issues) — I answer quickly.',
         'h_license': 'License',
     },
 }

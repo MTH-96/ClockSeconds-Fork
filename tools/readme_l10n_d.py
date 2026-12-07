@@ -60,7 +60,7 @@ TEXTS = {
         'cap_grad': 'グラデーション：開始色 → 終了色、6 プリセット / 両端カスタム',
         'h_install': 'インストール',
         'install': [
-            '[**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest) から最新 APK をダウンロード',
+            '[**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest) から最新 APK をダウンロード',
             '**LSPosed** で有効化し、スコープを **システム UI**（`com.android.systemui`）に設定',
             'SystemUI を再起動、または端末を再起動',
             '設定画面は **LSPosed マネージャー**から開く（ランチャーアイコンは作成されません）',
@@ -157,7 +157,7 @@ TEXTS = {
                   '時計のクラス名・リソース名が検出規則に合うか見てください。'),
         ],
         'h_feedback': 'フィードバック',
-        'feedback': '質問・提案・報告は [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues) へどうぞ。',
+        'feedback': '質問・提案・報告は [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues) へどうぞ。',
         'h_license': 'License',
     },
 }

@@ -57,7 +57,7 @@ TEXTS = {
         'cap_grad': '整串漸層：起點色 → 終點色，6 組預設、兩端自訂',
         'h_install': '安裝',
         'install': [
-            '從 [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest) 下載最新 APK',
+            '從 [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest) 下載最新 APK',
             '在 **LSPosed** 啟用本模組，作用域勾選 **系統介面**（`com.android.systemui`）',
             '重新啟動 SystemUI 程序，或重新開機',
             '從 **LSPosed 管理器**開啟設定頁（桌面不生成圖示）',
@@ -154,7 +154,7 @@ TEXTS = {
                   '確認該機型時間的類別名與資源名是否符合識別規則。'),
         ],
         'h_feedback': '意見回饋',
-        'feedback': '有問題、建議或使用心得？歡迎到 [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues) 留言，我會盡快回覆。',
+        'feedback': '有問題、建議或使用心得？歡迎到 [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues) 留言，我會盡快回覆。',
         'h_license': 'License',
     },
 }

@@ -59,7 +59,7 @@ TEXTS = {
         'cap_grad': '그라데이션: 시작 색 → 끝 색, 6가지 프리셋 또는 양 끝 지정',
         'h_install': '설치',
         'install': [
-            '[**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)에서 최신 APK 다운로드',
+            '[**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)에서 최신 APK 다운로드',
             '**LSPosed**에서 모듈을 활성화하고 범위를 **시스템 UI**(`com.android.systemui`)로 지정',
             'SystemUI 프로세스를 재시작하거나 기기를 재부팅',
             '설정 화면은 **LSPosed 매니저**에서 엽니다(런처 아이콘은 생성되지 않음)',
@@ -157,7 +157,7 @@ TEXTS = {
                   '시계 클래스/리소스 이름이 감지 규칙에 맞는지 보세요.'),
         ],
         'h_feedback': '피드백',
-        'feedback': '질문이나 제안은 [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues)에 남겨 주세요.',
+        'feedback': '질문이나 제안은 [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues)에 남겨 주세요.',
         'h_license': 'License',
     },
 }

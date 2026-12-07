@@ -60,6 +60,11 @@
             android:exported="false"
             android:label="@string/settings_advanced_title" />
 
+        <activity
+            android:name=".settings.StatusColorSettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_section_general" />
+
         <!-- vc435：天气组件定位授权 / 卡片预览页（无 intent-filter，仅由组件和桌面入口显式调用） -->
         <activity
             android:name=".settings.WeatherWidgetActivity"

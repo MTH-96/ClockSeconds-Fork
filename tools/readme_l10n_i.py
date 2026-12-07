@@ -56,7 +56,7 @@ TEXTS = {
         'cap_grad': 'ไล่ระดับ: จากสีต้นทางถึงปลายทาง 6 ชุด หรือเลือกสองหัวเอง',
         'h_install': 'ติดตั้ง',
         'install': [
-            'ดาวน์โหลด APK จากหน้า [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'ดาวน์โหลด APK จากหน้า [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'เปิดโมดูลใน **LSPosed** และเลือกขอบเขต **System UI** (`com.android.systemui`)',
             'รีสตาร์ตโปรเซส SystemUI หรือรีบูตเครื่อง',
             'หน้า Settings เปิดจาก **ตัวจัดการ LSPosed** (จะไม่มีไอคอนในหน้าจอหลัก)',
@@ -139,7 +139,7 @@ TEXTS = {
                   '`color-guard stopped` / `span-theft` ใน log บิลด์ debug'),
         ],
         'h_feedback': 'ข้อเสนอแนะ',
-        'feedback': 'คำถามและข้อเสนอ: เปิด [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues)',
+        'feedback': 'คำถามและข้อเสนอ: เปิด [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues)',
         'h_license': 'License',
     },
 }

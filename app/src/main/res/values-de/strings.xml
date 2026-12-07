@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="module_name">Zeit mit Sekunden</string>
+    <string name="module_name">Zeit mit Sekunden-Fork</string>
     <string name="module_description">Zeigt Sekunden in der Statusleistenzeit an. Tippe auf die Zeit, um die Sekundenanzeige umzuschalten; die Zehnerstelle der Stunde wird rot gefärbt.</string>
 
-    <string name="settings_title">Zeit mit Sekunden</string>
+    <string name="settings_title">Zeit mit Sekunden-Fork</string>
     <string name="settings_status_title">Aktueller Status</string>
     <string name="settings_enabled">Sekunden: Ein</string>
     <string name="settings_disabled">Sekunden: Aus</string>
@@ -13,23 +13,13 @@
     <string name="settings_hint">Hinweis: Änderungen wirken sofort. Falls nicht, starte SystemUI oder das Gerät neu. Wenn Tippen mit dem Herunterziehen der Benachrichtigungen kollidiert, nutze doppeltes Tippen.</string>
     <string name="settings_refresh">Status aktualisieren</string>
     <string name="settings_section_general">Allgemein</string>
-    <string name="settings_update_auto">Automatisch nach Updates suchen</string>
-    <string name="settings_update_auto_sum">Beim Öffnen der App nach neuen Versionen suchen</string>
-    <string name="settings_update_check">Nach Updates suchen</string>
     <string name="settings_update_open">Update holen</string>
-    <string name="settings_update_open_sum">Neueste Version von GitHub holen</string>
     <string name="settings_section_about">Über das Modul</string>
     <string name="settings_about_version">Version %1$s (%2$d)</string>
     <string name="settings_about_github">GitHub</string>
     <string name="settings_about_github_sum">Quellcode auf GitHub ansehen</string>
     <string name="settings_about_licenses">Open-Source-Lizenzen</string>
     <string name="settings_about_licenses_sum">Verwendete Drittanbieter-Bibliotheken</string>
-    <string name="update_checking">Suche nach Updates…</string>
-    <string name="update_latest">Du hast die neueste Version</string>
-    <string name="update_failed">Update-Suche fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut</string>
-    <string name="update_dialog_title">Neue Version verfügbar</string>
-    <string name="update_dialog_msg">Neue Version %1$s gefunden (aktuell: %2$s). Zur Update-Seite wechseln?</string>
-    <string name="update_go">Aktualisieren</string>
     <string name="update_later">Später</string>
     <string name="licenses_text">Xposed API (de.robv.android.xposed:api:82): Apache License 2.0
 Quellcode dieses Moduls: MIT © kelebao</string>
@@ -47,7 +37,7 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_sync_requested">Automatische Zeit aktiviert — wird gleich abgeglichen</string>
     <string name="settings_preview_hint">Tipp: Tippe auf die Statusleistenuhr (oben links), um Sekunden ein-/auszublenden</string>
     <string name="tile_label">Sekunden anzeigen</string>
-    <string name="launcher_label">Uhr</string>
+    <string name="launcher_label">Uhr-Fork</string>
     <string name="settings_about_guide">Anleitung</string>
     <string name="settings_about_guide_sum">Anleitung und FAQ</string>
     <string name="settings_about_author">Author: 阿不1299</string>
@@ -168,7 +158,7 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_advanced_grad_title">Farbverlauf — Erweitert</string>
     <string name="settings_advanced_grad_sum">Endpunkte, Richtung und Hellmodus-Farben</string>
     <string name="settings_advanced_sum">My presets · light &amp; dark presets · gradient light colors</string>
-    <string name="settings_adaptive_help">Colors follow the system dark / light theme. The Dark tab edits the colors used in dark mode, and the Light tab edits the ones used in light mode. Light-tab colors you leave unset simply fall back to the Dark-tab ones.</string>
+    <string name="settings_adaptive_help">When enabled, clock colors follow the current status bar background. Edit Dark and Light separately. An unset Light color inherits its Dark color. Turn the switch off to use one fixed palette. Digits set to Follow system always use the native clock color.</string>
     <string name="settings_palette_title">Color picker</string>
     <string name="settings_preset_title">My presets</string>
     <string name="settings_preset_group_dark">Dark presets</string>
@@ -259,4 +249,42 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_hide_module_icon">Hide module app icon</string>
     <string name="settings_hide_module_icon_sum">Hide the desktop icon; the LSPosed module keeps working</string>
     <string name="settings_hide_module_icon_failed">Unable to change the desktop icon state</string>
+    <string name="settings_scope_restart">Restart scope (SystemUI)</string>
+    <string name="settings_scope_restarting">Restarting SystemUI…</string>
+    <string name="settings_scope_restarted">SystemUI restarted and the module reloaded.</string>
+    <string name="settings_scope_restart_unconfirmed">Could not confirm the restart. Check the module status in LSPosed.</string>
+    <string name="settings_scope_restart_sent">Sent the SystemUI restart command.</string>
+    <string name="settings_scope_restart_root_unavailable">Could not restart SystemUI. Check root access for ClockSeconds.</string>
+    <string name="settings_activation_checking">Checking module status…</string>
+    <string name="settings_activation_retrying">Checking again (%1$d/%2$d)…</string>
+    <string name="settings_activation_recheck">Check again</string>
+    <string name="settings_activation_loaded">Module active</string>
+    <string name="settings_activation_other">Another build is still loaded in SystemUI.</string>
+    <string name="settings_activation_other_hint">After switching builds, restart SystemUI. Keep only the build you use installed.</string>
+    <string name="settings_activation_no_reply">The module loaded during this boot, but SystemUI did not respond. Check again or restart SystemUI.</string>
+    <string name="settings_activation_stale">An older module build is running. Installed version: %1$s. Restart SystemUI, then check again.</string>
+    <string name="settings_activation_inactive">Module inactive. In LSPosed, enable this module and select SystemUI as its scope. Check root access and whether LSPosed is in safe mode.</string>
+    <string name="settings_about_fork_author">Fork author</string>
+    <string name="settings_about_upstream_version">Based on original version</string>
+    <string name="settings_battery_color">Battery colors</string>
+    <string name="settings_battery_color_summary">Choose how the status bar battery is colored</string>
+    <string name="settings_battery_color_native">System colors</string>
+    <string name="settings_battery_color_thresholds">Custom colors by battery level</string>
+    <string name="settings_battery_color_gradient">Follow status bar gradient</string>
+    <string name="settings_battery_color_low_limit">Low range upper limit (%)</string>
+    <string name="settings_battery_color_medium_limit">Medium range upper limit (%)</string>
+    <string name="settings_battery_color_low">Low battery color</string>
+    <string name="settings_battery_color_medium">Medium battery color</string>
+    <string name="settings_battery_color_high">High battery color</string>
+    <string name="settings_battery_color_invalid_limits">Enter whole numbers with 0 ≤ low &lt; medium &lt; 100.</string>
+    <string name="settings_notification_color">Notification bar colors</string>
+    <string name="settings_notification_color_summary">Preview and adjust the shade clock and system icons</string>
+    <string name="settings_battery_adaptive">Automatically switch light and dark palettes</string>
+    <string name="settings_color_preview">Color preview</string>
+    <string name="settings_battery_preview_level">Preview battery percentage</string>
+    <string name="settings_battery_invalid_hex">Enter a six-digit hex color.</string>
+    <string name="settings_notification_clock">Apply clock colors to the shade clock</string>
+    <string name="settings_notification_icons">Apply clock colors to system icons</string>
+    <string name="settings_notification_shared_palette">Shared clock palette</string>
+    <string name="settings_notification_shared_palette_desc">Edit per-digit colors and gradients in the clock color settings.</string>
 </resources>

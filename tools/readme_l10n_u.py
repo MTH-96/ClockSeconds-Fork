@@ -61,7 +61,7 @@ TEXTS = {
         'cap_grad': 'გრადიენტი: საწყისიდან საბოლოო ფერამდე, 6 ნაკრები ან საკუთარი ბოლოები',
         'h_install': 'დაყენება',
         'install': [
-            'ჩამოტვირთეთ APK გვერდიდან [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'ჩამოტვირთეთ APK გვერდიდან [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'ჩართეთ მოდული **LSPosed**-ში და მონიშნეთ არე **სისტემის ინტერფეისი** (`com.android.systemui`)',
             'გადატვირთეთ SystemUI პროცესი ან მოწყობილობა',
             'პარამეტრების ეკრანი იხსნება **LSPosed-ის მენეჯერიდან** (ლანჩერში ხატულა არ იქმნება)',
@@ -148,7 +148,7 @@ TEXTS = {
                   'თუ არ აღდგა, debug ჟურნალში მოძებნეთ `color-guard stopped` / `span-theft`.'),
         ],
         'h_feedback': 'უკუკავშირი',
-        'feedback': 'კითხვები და წინადადებები: [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).',
+        'feedback': 'კითხვები და წინადადებები: [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).',
         'h_license': 'License',
     },
 }

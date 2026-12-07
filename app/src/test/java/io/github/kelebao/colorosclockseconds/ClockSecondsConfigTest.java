@@ -13,6 +13,41 @@ import org.junit.Test;
 public class ClockSecondsConfigTest {
 
     @Test
+    public void statusBarTintSelectsThePaletteForItsOwnBackground() {
+        int darkBackgroundColor = 0xFF6FBCF0;
+        int lightBackgroundColor = 0xFF0D5DA2;
+        assertEquals(lightBackgroundColor, ClockSecondsConfig.resolvePaletteColor(
+                darkBackgroundColor, lightBackgroundColor,
+                ClockSecondsConfig.isLightStatusBarBackground(0xFF141414)));
+        assertEquals(darkBackgroundColor, ClockSecondsConfig.resolvePaletteColor(
+                darkBackgroundColor, lightBackgroundColor,
+                ClockSecondsConfig.isLightStatusBarBackground(0xFFF5F5F5)));
+    }
+
+    @Test
+    public void missingLightColorInheritsAndExplicitFollowUsesTheNativeTint() {
+        int follow = ClockSecondsConfig.DIGIT_COLOR_FOLLOW;
+        int custom = 0xFF993342;
+        int nativeTint = 0xFF171717;
+        assertEquals(custom, ClockSecondsConfig.resolvePaletteColor(custom, null, true));
+        assertEquals(custom, ClockSecondsConfig.resolvePaletteColor(follow, custom, true));
+        int explicitFollow = ClockSecondsConfig.resolvePaletteColor(custom, follow, true);
+        assertEquals(follow, explicitFollow);
+        assertEquals(nativeTint, ClockSecondsConfig.renderDigitColor(explicitFollow, nativeTint, true));
+        assertEquals(0xFFF0F0F0, ClockSecondsConfig.renderDigitColor(follow, 0xFFF0F0F0, false));
+    }
+
+    @Test
+    public void fixedDigitsIgnoreTheLightPaletteAndKeepTheExactSelectedColor() {
+        int custom = 0xFFFFFF00;
+        assertEquals(custom, ClockSecondsConfig.resolvePaletteColor(custom, 0xFF112233, false));
+        assertEquals(custom, ClockSecondsConfig.renderDigitColor(custom, 0xFF181818, false));
+        assertEquals(custom, ClockSecondsConfig.renderDigitColor(custom, 0xFFF4F4F4, false));
+        assertTrue(custom != ClockSecondsConfig.renderDigitColor(custom, 0xFF181818, true));
+        assertTrue(ClockSecondsConfig.isAdaptiveColorEnabled(null));
+    }
+
+    @Test
     public void markLayout_defaultFillsFixedSlot() {
         // vc558：日期填充被用户否决（挤占状态栏图标空间），默认回到经典空格样式。
         assertEquals(ClockSecondsConfig.MARK_LAYOUT_CLASSIC,

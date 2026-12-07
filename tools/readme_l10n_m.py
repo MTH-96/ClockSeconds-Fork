@@ -62,7 +62,7 @@ TEXTS = {
         'cap_grad': 'Градієнт: від початкового до кінцевого, 6 наборів або власні кінці',
         'h_install': 'Встановлення',
         'install': [
-            'Завантажте APK зі сторінки [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'Завантажте APK зі сторінки [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'Увімкніть модуль у **LSPosed** і задайте область **Системний інтерфейс** (`com.android.systemui`)',
             'Перезапустіть процес SystemUI або пристрій',
             'Екран налаштувань відкривається з **менеджера LSPosed** (значка в лончері немає)',
@@ -145,7 +145,7 @@ TEXTS = {
                   'якщо не відновлюється, шукайте в debug-лозі `color-guard stopped` / `span-theft`.'),
         ],
         'h_feedback': 'Відгук',
-        'feedback': 'Питання та пропозиції — у [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).',
+        'feedback': 'Питання та пропозиції — у [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).',
         'h_license': 'License',
     },
 }

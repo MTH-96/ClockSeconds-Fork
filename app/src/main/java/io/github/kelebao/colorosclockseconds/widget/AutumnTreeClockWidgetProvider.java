@@ -259,10 +259,10 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static Bitmap render(Context context, int w, int h, long now) {
         float density = context.getResources().getDisplayMetrics().density;
         Date date = new Date(now);
-        Calendar cal = Calendar.getInstance(Locale.CHINA);
-        cal.setTime(date);
-        String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
-        String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
+        Locale locale = WidgetLocale.current(context);
+        Locale dateLocale = WidgetLocale.usesTraditionalChinese(locale) ? locale : Locale.CHINA;
+        String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", dateLocale).format(date);
+        String weekday = new java.text.SimpleDateFormat("EEEE", dateLocale).format(date);
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1], px = f[2], py = f[3];
         // vc578: 扁格子重排——表盘/时间靠左、日期/星期贴右缘。
@@ -505,18 +505,6 @@ day.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
 day.setTextSize(132);
 WidgetTextFit.fitText(day, weekday, 920f);
 c.drawText(weekday, 1520, 850, day);
-    }
-
-    private static String weekday(int day) {
-        switch (day) {
-            case Calendar.SUNDAY: return "星期日";
-            case Calendar.MONDAY: return "星期一";
-            case Calendar.TUESDAY: return "星期二";
-            case Calendar.WEDNESDAY: return "星期三";
-            case Calendar.THURSDAY: return "星期四";
-            case Calendar.FRIDAY: return "星期五";
-            default: return "星期六";
-        }
     }
 
     private static Bitmap cached(String key, java.util.function.Supplier<Bitmap> maker) {

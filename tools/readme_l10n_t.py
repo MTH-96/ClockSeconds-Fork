@@ -64,7 +64,7 @@ TEXTS = {
         'cap_grad': 'Διαβάθμιση: από αρχικό σε τελικό χρώμα, 6 σετ ή δικά σας άκρα',
         'h_install': 'Εγκατάσταση',
         'install': [
-            'Κατεβάστε το APK από τη σελίδα [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'Κατεβάστε το APK από τη σελίδα [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'Ενεργοποιήστε τη μονάδα στο **LSPosed** και επιλέξτε πεδίο **Διεπαφή συστήματος** '
             '(`com.android.systemui`)',
             'Επανεκκινήστε τη διεργασία SystemUI ή τη συσκευή',
@@ -155,7 +155,7 @@ TEXTS = {
                   '`span-theft`.'),
         ],
         'h_feedback': 'Σχόλια',
-        'feedback': 'Ερωτήσεις και προτάσεις στο [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).',
+        'feedback': 'Ερωτήσεις και προτάσεις στο [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).',
         'h_license': 'License',
     },
 }

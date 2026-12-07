@@ -658,18 +658,19 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
 
         long now = System.currentTimeMillis();
         Date date = new Date(now);
+        Locale locale = WidgetLocale.current(context);
         JSONObject cache = WeatherFetcher.cache(context);
         int cachedCode = cache == null ? -999 : cache.optInt("code", -1);
         long cachedAt = cache == null ? 0L : cache.optLong("fetchedAt", 0L);
         String bitsKey = "v578|" + widthDp + "x" + heightDp + "|"
                 + Math.round(sWideTextFactor * 100f) + "|"
                 + new SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(date)
-                + "|" + cachedCode + "|" + cachedAt;
-        String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
+                + "|" + cachedCode + "|" + cachedAt + "|" + locale.toLanguageTag();
+        String monthText = new SimpleDateFormat("yyyy年M月", locale).format(date);
         String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(date);
         String dayText = new SimpleDateFormat("d", Locale.US).format(date);
-        String weekday = new SimpleDateFormat("EEE", Locale.getDefault()).format(date);
-        String lunar = lunarText(now);
+        String weekday = new SimpleDateFormat("EEE", locale).format(date);
+        String lunar = WidgetLocale.displayChinese(lunarText(now), locale);
 
         int innerWpx = Math.max(120,
                 WidgetScaling.px((DESIGN_W - 34f) * scale, density));
@@ -725,7 +726,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         String[] placeNames = PlaceNames.fromCache(
                 cache == null ? "" : cache.optString("place", ""),
                 cache == null ? "" : cache.optString("district", ""));
-        String place = placeNames[0];
+        String place = WidgetLocale.displayChinese(placeNames[0], locale);
         views.setTextViewText(R.id.widget_weather_today,
                 place.length() > 0
                         ? place + " · " + context.getString(R.string.weather_widget_today)
@@ -741,7 +742,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 Double.isNaN(temp) ? "--°" : Math.round(temp) + "°");
         views.setTextViewText(R.id.widget_weather_humidity,
                 humidity >= 0 ? humidity + "%" : "");
-        String condition = WeatherFetcher.conditionLabel(code);
+        String condition = WidgetLocale.displayChinese(WeatherFetcher.conditionLabel(code), locale);
         if (pm25 >= 0) condition += " · PM2.5 " + Math.round(pm25);
         views.setTextViewText(R.id.widget_weather_cond, condition);
         views.setTextViewTextSize(R.id.widget_weather_temp, TypedValue.COMPLEX_UNIT_SP, 18f * scale * vBoost);

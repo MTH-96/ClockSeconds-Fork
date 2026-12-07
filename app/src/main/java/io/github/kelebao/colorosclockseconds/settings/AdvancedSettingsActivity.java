@@ -31,6 +31,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -200,7 +201,6 @@ public class AdvancedSettingsActivity extends Activity {
         }
         // t-20seeds：首次使用还没有保存过任何预设时，内置 PHK110 实测的深/浅各 4 套默认预设。
         seedDefaultPresetsIfNeeded(this);
-        // 系统模式自适应默认开启（t4 已去开关）：初值仍须在 build() 前读好，暗/浅页签恒可见
         mAdaptiveColor = ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver());
         // f12-4：整页竖向可滚动（10 方向 5×2 网格在 1240x2772 首屏外）；
         // fillViewport 保证内容不足一屏时也撑满，宽度显式 MATCH_PARENT 让卡片横向铺满。
@@ -549,16 +549,35 @@ public class AdvancedSettingsActivity extends Activity {
     // ---------------- ① 系统模式自适应 ----------------
 
     private void buildAdaptiveRows(LinearLayout card) {
-        // 标题行 = 名称 + 问号帮助（开关已移除：系统模式自适应默认开启）
         LinearLayout title = new LinearLayout(this);
         title.setOrientation(LinearLayout.HORIZONTAL);
         title.setGravity(Gravity.CENTER);
-        TextView t = new TextView(this);
-        t.setText(R.string.settings_adaptive_color);
-        t.setTextSize(13f);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        t.setTextColor(text());
-        title.addView(t);
+        Switch adaptive = new Switch(this);
+        adaptive.setText(R.string.settings_adaptive_color);
+        adaptive.setTextSize(13f);
+        adaptive.setTextColor(text());
+        adaptive.setSwitchPadding(dp(8));
+        adaptive.setChecked(mAdaptiveColor);
+        adaptive.setOnClickListener(v -> {
+            int value = adaptive.isChecked() ? 1 : 0;
+            adaptive.setEnabled(false);
+            Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_ADAPTIVE_COLOR)
+                    .putExtra(ClockSecondsConfig.EXTRA_ENABLED, value);
+            writeConfig(ClockSecondsConfig.ADAPTIVE_COLOR_KEY, value, intent, ok -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (ok) {
+                    mSelfThemeRecreate = true;
+                    recreate();
+                } else {
+                    adaptive.setChecked(mAdaptiveColor);
+                    adaptive.setEnabled(true);
+                    toastWriteFailed();
+                }
+            });
+        });
+        title.addView(adaptive);
         mHelpIcon = new TextView(this);
         mHelpIcon.setText("?");
         mHelpIcon.setTextSize(12f);
@@ -670,28 +689,12 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     private void setLightMode(boolean light) {
-        // 稳态（t51：night 为派生值，F23-1 恒成立）：重复点当前页签不重建
         if (mLightMode == light) {
             return;
         }
         mLightMode = light;
-        // t22：页面渲染模式同步切到页签对应值（recreate 后经 KEY_EDIT_LIGHT 单一来源恢复）。
-        // t38④ 起恢复用户选择由 KEY_SELF_THEME_RECREATE 裁决（t44：mThemeTouched 已并入该机制删除）。
-        // F23-1（t51）：night 为派生值 isNight() = !mLightMode（UI_MODE_NIGHT_YES 语义，暗渲染），
-        // 点「浅色」→ mLightMode=true → night=false 浅渲染；点「暗色」→ mLightMode=false → night=true 暗渲染。
-        refreshAdaptiveUi();
-        // t28：页签不仅切设置页内渲染，还广播给模块（SystemUI 特权上下文）切换手机系统全局主题。
-        // 设置页自身 UI 立即跟随（本方法 + recreate），系统主题切换由模块异步完成——
-        // 模块收到后调 UiModeManager.setNightMode，异常时回落 Settings.Secure.UI_NIGHT_MODE。
-        sendBroadcast(new Intent(ClockSecondsConfig.ACTION_SWITCH_THEME)
-                .putExtra(ClockSecondsConfig.EXTRA_NIGHT, !light)
-                .setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE));
-mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签，onCreate 据此恢复用户选择
-        toast(R.string.settings_theme_switching);
-        // t22：页签既切编辑对象（暗键组/浅副键组），也把整页渲染切到对应模式——
-        // 模块切系统主题后本页 uiMode 也会跟随；recreate 保证 card/accent/text/预览钟取色
-        // 按新模式分支渲染，数据从 Secure 重读，编辑对象/页签/目标选择经
-        // onSaveInstanceState 恢复不丢失。
+        // 页签切换编辑和预览的背景，由当前 Activity 渲染。
+        mSelfThemeRecreate = true;
         recreate();
     }
 
@@ -710,8 +713,7 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
 
     private void refreshAdaptiveUi() {
         if (mLightTabs != null) {
-            // t4：自适应常驻开启，暗/浅页签（决定编辑哪套色）不再随开关显隐
-            mLightTabs.setVisibility(View.VISIBLE);
+            mLightTabs.setVisibility(mAdaptiveColor ? View.VISIBLE : View.GONE);
         }
         if (mTabDark != null && mTabLight != null) {
             styleTab(mTabDark, !mLightMode);
@@ -843,50 +845,20 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         int[] colors = ClockSecondsConfig.getDigitColors(getContentResolver());
         int normal = colors != null && colors.length > slot
                 ? colors[slot] : ClockSecondsConfig.DIGIT_COLOR_FOLLOW;
-        if (lightPaletteActive()) {
-            Integer light = ClockSecondsConfig.getDigitLightColor(getContentResolver(), slot);
-            if (light != null && light != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
-                return light;
-            }
-            // U-20261116x（浅色模式点「跟随系统」改不回默认色）：副键显式 FOLLOW(0)
-            // = 浅色下该位跟随系统文字色；null（从未设置）才回落常规键。与模块同语义。
-            if (light != null) {
-                return ClockSecondsConfig.DIGIT_COLOR_FOLLOW;
-            }
-        }
-        return normal;
+        return ClockSecondsConfig.resolvePaletteColor(normal,
+                ClockSecondsConfig.getDigitLightColor(getContentResolver(), slot),
+                lightPaletteActive());
     }
 
-    /**
-     * 浅色调色板当前是否参与显示（U-20261115⑭）：与模块 effectiveSlotColor/gradientRawStart/End
-     * 完全同语义——epoch 已置位 && 自适应开 && 系统浅色模式。
-     * 页签（mLightMode）只决定「编辑哪一组键」，不决定「显示哪一组键」；
-     * 页面进程 Resources 的 uiMode 可靠（与 SystemUI 不同），直接按配置判定。
-     */
+    /** 高级页预览当前编辑的配色组。 */
     private boolean lightPaletteActive() {
-        if (!mAdaptiveColor
-                || !ClockSecondsConfig.isLightPaletteUsed(getContentResolver())) {
-            return false;
-        }
-        return ClockSecondsConfig.isSystemLightMode(getContentResolver(),
-                (getResources().getConfiguration().uiMode
-                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                        != android.content.res.Configuration.UI_MODE_NIGHT_YES);
+        return mAdaptiveColor && mLightMode
+                && ClockSecondsConfig.isLightPaletteUsed(getContentResolver());
     }
 
-    /**
-     * 预览用系统文字色（U-20261115⑫）：模块每秒把状态栏真实文字色写进 sys_text_color，
-     * 这里直接复用同一样本——预览与状态栏共用同一判据。无采样时两个页签都用浅色兜底
-     * （亮度 > 0.5 → 不触发压暗），避免浅色页签凭空把接近白的颜色压暗而与状态栏对不上。
-     */
+    /** 用预览背景对应的文字色计算对比度。 */
     private int previewAdapt(int color) {
-        int sys = ClockSecondsConfig.getSystemTextColor(getContentResolver(),
-                0xFFEAE6F8);
-        if (color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
-            // U-20261116x：FOLLOW(0) 直接 adaptColorForBackground 会算出全透明，预览断色。
-            return sys;
-        }
-        return ClockSecondsConfig.adaptColorForBackground(color, sys);
+        return ClockSecondsConfig.renderDigitColor(color, text(), mAdaptiveColor || mGradPage);
     }
 
     /**
@@ -1007,7 +979,7 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
         titleRow.addView(spacer);
         titleRow.addView(makePillButton("+ " + getString(R.string.settings_preset_save),
-                v -> saveCurrentColors(mLightMode)));
+                v -> saveCurrentColors(mAdaptiveColor && mLightMode)));
         card.addView(titleRow);
 
 
@@ -2092,7 +2064,7 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
      * 否则只提示不应用，避免「浅色预设在深色渐变页点了没反应还改乱颜色」。
      */
     private boolean presetApplicable(Preset p, boolean light) {
-        if (light != mLightMode || (p.grad != null) != mGradPage) {
+        if ((mAdaptiveColor && light != mLightMode) || (p.grad != null) != mGradPage) {
             toast(R.string.settings_preset_incompatible);
             return false;
         }
@@ -2596,32 +2568,33 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
     private void applyConfig(final String key, final int value, final Intent broadcast,
                              final java.util.function.Consumer<Boolean> onResult) {
         final int seq = mWriteSeq.incrementAndGet();
-        final java.util.function.Consumer<Boolean> guarded = ok -> {
+        writeConfig(key, value, broadcast, ok -> {
             if (mWriteSeq.get() == seq) {
                 onResult.accept(ok);
             }
-        };
+        });
+    }
+
+    private void writeConfig(String key, int value, Intent broadcast,
+                             java.util.function.Consumer<Boolean> onResult) {
+        boolean written = false;
         try {
-            Settings.Secure.putInt(getContentResolver(), key, value);
-            guarded.accept(true);
-            try {
-                broadcast.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
-                sendBroadcast(broadcast);
-            } catch (Throwable ignored2) {
-                // 广播失败不影响直写结果
-            }
-            return;
+            written = Settings.Secure.putInt(getContentResolver(), key, value);
         } catch (SecurityException ignored) {
-            // 无 WRITE_SECURE_SETTINGS：走广播路径
+            // 缺少 WRITE_SECURE_SETTINGS 时由 SystemUI 写入。
         }
         try {
             broadcast.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
             sendBroadcast(broadcast);
         } catch (Throwable t) {
-            guarded.accept(false);
+            onResult.accept(written);
             return;
         }
-        verifyWrite(key, value, 0, guarded);
+        if (written) {
+            onResult.accept(true);
+        } else {
+            verifyWrite(key, value, 0, onResult);
+        }
     }
 
     private void applyLightConfig(final String key, final Integer value, final Intent broadcast,

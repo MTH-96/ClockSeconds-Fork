@@ -60,7 +60,7 @@ TEXTS = {
         'cap_grad': '整串渐变：起点色 → 终点色平滑过渡，6 套预设、两端自定义',
         'h_install': '安装',
         'install': [
-            '从 [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest) 下载最新版 APK',
+            '从 [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest) 下载最新版 APK',
             '在 **LSPosed** 中启用本模块，作用域勾选：**系统界面（`com.android.systemui`）**',
             '重启 SystemUI 进程或重启设备',
             '配置页从 **LSPosed 管理器**打开（桌面不生成图标）',
@@ -162,7 +162,7 @@ TEXTS = {
                   '确认该机型状态栏时间的资源名与类名是否在识别规则内，若不在则补一条规则即可。'),
         ],
         'h_feedback': '反馈与建议',
-        'feedback': '有问题、建议或使用心得？欢迎到 [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues) 留言，我会及时回复。',
+        'feedback': '有问题、建议或使用心得？欢迎到 [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues) 留言，我会及时回复。',
         'h_license': 'License',
     },
 }

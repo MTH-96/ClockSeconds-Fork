@@ -66,6 +66,10 @@ public final class StatusIconBatteryGlyph {
 
     /** 是否是「电量数字」候选像素：足够不透明、够亮、是中性白、并且不在贴边描边上。 */
     public static boolean isGlyphCandidate(int argb, int x, int y, int w, int h) {
+        return isGlyphCandidate(argb, x, y, w, h, false);
+    }
+
+    private static boolean isGlyphCandidate(int argb, int x, int y, int w, int h, boolean dark) {
         if (((argb >>> 24) & 0xff) < GLYPH_MIN_ALPHA) return false;
         if (x < EDGE_INSET || y < EDGE_INSET || x >= w - EDGE_INSET || y >= h - EDGE_INSET) {
             return false;
@@ -76,7 +80,8 @@ public final class StatusIconBatteryGlyph {
         int mx = Math.max(r, Math.max(g, b));
         int mn = Math.min(r, Math.min(g, b));
         if (mx - mn > GLYPH_MAX_CHROMA) return false;
-        return (299 * r + 587 * g + 114 * b) / 1000 >= GLYPH_MIN_LUMA;
+        int luma = (299 * r + 587 * g + 114 * b) / 1000;
+        return dark ? luma <= 255 - GLYPH_MIN_LUMA : luma >= GLYPH_MIN_LUMA;
     }
 
     /**
@@ -86,6 +91,15 @@ public final class StatusIconBatteryGlyph {
      * @return 分离出的字形像素数；0 表示没有分离（调用方按常规整块上色）
      */
     public static int split(int[] pix, int w, int h, int[] glyphOut) {
+        return split(pix, w, h, glyphOut, false);
+    }
+
+    /** The same mask split for ROMs that draw dark digits inside a light battery. */
+    static int splitDark(int[] pix, int w, int h, int[] glyphOut) {
+        return split(pix, w, h, glyphOut, true);
+    }
+
+    private static int split(int[] pix, int w, int h, int[] glyphOut, boolean dark) {
         if (pix == null || glyphOut == null || w <= 0 || h <= 0) return 0;
         int n = w * h;
         if (pix.length < n || glyphOut.length < n) return 0;
@@ -100,7 +114,7 @@ public final class StatusIconBatteryGlyph {
             for (int x = 0; x < w; x++) {
                 int i = y * w + x;
                 int p = pix[i];
-                if (!isGlyphCandidate(p, x, y, w, h)) continue;
+                if (!isGlyphCandidate(p, x, y, w, h, dark)) continue;
                 glyphOut[i] = p;
                 pix[i] = p & 0x00ffffff;
                 glyphs++;

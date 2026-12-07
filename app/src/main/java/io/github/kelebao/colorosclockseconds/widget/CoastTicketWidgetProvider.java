@@ -275,6 +275,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         JSONObject cache = WeatherFetcher.cache(context);
         long now = System.currentTimeMillis();
         Date d = new Date(now);
+        Locale locale = WidgetLocale.current(context);
 
         String hms = forcedHms == null
                 ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(d) : forcedHms;
@@ -287,8 +288,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                 cache == null ? "" : cache.optString("district", ""));
         String place = placeNames[0];
         String district = placeNames[1];
-        String badgeText = place.isEmpty() ? "定位中"
-                : (district.isEmpty() ? place : place + " · " + district);
+        String badgeText = place.isEmpty() ? context.getString(R.string.weather_widget_locating)
+                : WidgetLocale.displayChinese(district.isEmpty() ? place : place + " · " + district,
+                        locale);
         Bitmap badge = cached(bk + "badge|" + sx + "|" + sy + "|" + badgeText,
                 () -> badgeBitmap(badgeText, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_badge, badge);
@@ -296,7 +298,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         place(v, R.id.coast_badge, 40f * sx, 26f * sy, density);
 
         String dateText = new SimpleDateFormat("yyyy.MM.dd", Locale.US).format(d)
-                + " " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
+                + " " + new SimpleDateFormat("EEE", locale).format(d);
         Bitmap date = cached(bk + "date|" + sx + "|" + lookSig + "|" + dateText,
                         () -> {
                             // vc560: 日期行从 43dp 起到主票面右缘，超出按实测缩字号。
@@ -318,15 +320,17 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         int humidity = cache == null ? -1 : cache.optInt("humidity", -1);
         double wind = cache == null ? -1 : cache.optDouble("wind", -1);
-        Bitmap m1 = cached(bk + "m1|" + sx + "|" + humidity,
-                () -> metricBitmap("湿度·", humidity >= 0 ? String.valueOf(humidity) : "--",
+        String humidityLabel = WidgetLocale.displayChinese("湿度·", locale);
+        Bitmap m1 = cached(bk + "m1|" + sx + "|" + humidityLabel + humidity,
+                () -> metricBitmap(humidityLabel, humidity >= 0 ? String.valueOf(humidity) : "--",
                         "%", sx, density));
         v.setImageViewBitmap(R.id.coast_m1, m1);
         place(v, R.id.coast_m1, 43f * sx, 224f * sy, density);
         String windText = wind >= 0
                 ? String.format(Locale.US, "%.1f", wind / 3.6d) : "--";
-        Bitmap m2 = cached(bk + "m2|" + sx + "|" + windText,
-                () -> metricBitmap("风速·", windText, "m/s", sx, density));
+        String windLabel = WidgetLocale.displayChinese("风速·", locale);
+        Bitmap m2 = cached(bk + "m2|" + sx + "|" + windLabel + windText,
+                () -> metricBitmap(windLabel, windText, "m/s", sx, density));
         v.setImageViewBitmap(R.id.coast_m2, m2);
         place(v, R.id.coast_m2, 271f * sx, 224f * sy, density);
 
@@ -342,7 +346,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         int code = cache == null ? -1 : cache.optInt("code", -1);
         double temp = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
-        String cond = WeatherCodes.label(code);
+        String cond = WidgetLocale.displayChinese(WeatherCodes.label(code), locale);
         String tempText = Double.isNaN(temp) ? "--°" : Math.round(temp) + "°";
         int iconKind = WeatherCodes.iconKind(code);
         Bitmap sun = cached(bk + "stubicon|" + sx + "|" + iconKind,
@@ -359,9 +363,10 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String hourSuffix = WidgetLocale.displayChinese(" 时", locale);
         Bitmap hours = cached(bk + "hours|" + sx + "|" + sy + "|" + hourNow + "|"
-                + code + "|" + hourly + "|" + hourlyCodes,
-                () -> hourlyRowsBitmap(hourly, hourlyCodes, code, hourNow, sx, sy, density));
+                + code + "|" + hourly + "|" + hourlyCodes + "|" + hourSuffix,
+                () -> hourlyRowsBitmap(hourly, hourlyCodes, code, hourNow, hourSuffix, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_hours, hours);
         topPadding(v, R.id.coast_hours, 148f * sy, density);
 
@@ -749,7 +754,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap hourlyRowsBitmap(JSONArray hourly, JSONArray hourlyCodes,
-                                           int currentCode, int hourNow,
+                                           int currentCode, int hourNow, String hourSuffix,
                                            float sx, float sy, float density) {
         int iw = Math.max(16, Math.round((STUB_W - 28f) * sx * density));
         int rowH = Math.max(12, Math.round(36f * sy * density));
@@ -763,7 +768,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Paint temp = base(27f * sx * density, NAVY, true);
         float iconSize = 27f * sx * density;
         // vc560: 行内容 = 标签+温度+图标+两个间隙，超出槽位(iw)按实测整体缩字号。
-        float rowNatural = label.measureText("23 时") + temp.measureText("88°")
+        float rowNatural = label.measureText("23" + hourSuffix) + temp.measureText("88°")
                 + iconSize + 2 * 7f * sx * density;
         float rf = WidgetTextFit.shrinkFactor(rowNatural, iw, WidgetTextFit.MIN_FACTOR);
         if (rf < 1f) {
@@ -774,7 +779,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         for (int i = 0; i < 3; i++) {
             float y = i * rowH;
             c.drawLine(0f, y, iw, y, line);
-            String l = ((hourNow + 1 + i) % 24) + " 时";
+            String l = ((hourNow + 1 + i) % 24) + hourSuffix;
             String t = "--°";
             if (hourly != null && hourly.length() > i + 1) {
                 t = Math.round(hourly.optDouble(i + 1, Double.NaN)) + "°";
@@ -960,18 +965,23 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     static String tomorrowText(Context context, long now) {
         try {
+            Locale locale = WidgetLocale.current(context);
             Calendar today = Calendar.getInstance();
             today.setTimeInMillis(now);
             android.icu.util.ChineseCalendar lunar = new android.icu.util.ChineseCalendar();
 
             String todayHoliday = holidayOf(today, lunar);
-            if (todayHoliday != null) return "距离 " + todayHoliday + " 今天";
+            if (todayHoliday != null) {
+                return WidgetLocale.displayChinese("距离 " + todayHoliday + " 今天", locale);
+            }
 
             Calendar tomorrow = Calendar.getInstance();
             tomorrow.setTimeInMillis(now);
             tomorrow.add(Calendar.DAY_OF_MONTH, 1);
             String tomorrowHoliday = holidayOf(tomorrow, lunar);
-            if (tomorrowHoliday != null) return "距离 " + tomorrowHoliday + " 明天";
+            if (tomorrowHoliday != null) {
+                return WidgetLocale.displayChinese("距离 " + tomorrowHoliday + " 明天", locale);
+            }
 
             // 今天和明天都不是节日时，显示距离下一个真实节日的天数；两天内隐藏天数。
             Calendar scan = Calendar.getInstance();
@@ -981,7 +991,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                 String next = holidayOf(scan, lunar);
                 if (next == null) continue;
                 String when = days == 2 ? "后天" : days + "天";
-                return "距离 " + next + " " + when;
+                return WidgetLocale.displayChinese("距离 " + next + " " + when, locale);
             }
             return "";
         } catch (Throwable t) {

@@ -1,21 +1,22 @@
 <div align="center">
 
-[简体中文](../README.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · **Português (Brasil)** · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
+[简体中文](README_zh-CN.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · **Português (Brasil)** · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
 
 </div>
 
 <div align="center">
 
-# Segundos no relógio da barra de status (Show Seconds in Time)
+# Segundos no relógio da barra de status (Show Seconds in Time)-Fork
+
+[Fork](https://github.com/MTH-96/ClockSeconds-Fork) v1.1 by **MTH-96**, based on [ClockSeconds v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36) by **kelebao (阿不1299)**.
 
 Mostra os **segundos** no relógio da barra de status, alternando com um toque. Você pode dar **uma cor a cada dígito** ou aplicar um **gradiente** na sequência toda.<br>**Toque longo** abre uma janela translúcida com o **horário da rede** (arrastar, tamanho, gradiente); as **tarefas próprias** ligam os segundos na hora escolhida.<br>O caminho principal usa apenas APIs públicas do AOSP (classes fechadas da OPPO / OnePlus / realme são opcionais e ignoradas quando não existem). Testado no ColorOS 15 / 16.
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-v1.1-blue.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
-[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
+[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
-[![stars](https://img.shields.io/github/stars/kelebao/ClockSeconds.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/stargazers)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/blob/main/LICENSE)
 
 </div>
 
@@ -61,7 +62,7 @@ Gradiente: da cor inicial à final, 20 conjuntos ou pontas próprias
 
 ## Instalação
 
-1. Baixe o APK em [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)
+1. Baixe o APK em [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 2. Ative o módulo no **LSPosed** e marque o escopo **Interface do sistema** (`com.android.systemui`)
 3. Reinicie o processo da SystemUI ou o aparelho
 4. A tela de ajustes abre pelo **gerenciador do LSPosed** (não cria ícone no launcher)
@@ -165,8 +166,8 @@ Veja o logcat:
 
 ## Sugestões
 
-Dúvidas e propostas em [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).
+Dúvidas e propostas em [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).
 
 ## License
 
-[MIT](LICENSE) © kelebao
+[MIT](../LICENSE) © kelebao

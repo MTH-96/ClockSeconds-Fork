@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="module_name">時刻の秒表示</string>
+    <string name="module_name">時刻の秒表示-Fork</string>
     <string name="module_description">ステータスバーの時刻に秒を表示します。時刻をタップすると秒表示を切り替えられ、時間の十の位が赤くなります。</string>
 
-    <string name="settings_title">時刻の秒表示</string>
+    <string name="settings_title">時刻の秒表示-Fork</string>
     <string name="settings_status_title">現在の状態</string>
     <string name="settings_enabled">秒表示：オン</string>
     <string name="settings_disabled">秒表示：オフ</string>
@@ -13,23 +13,13 @@
     <string name="settings_hint">ヒント：設定はすぐに反映されます。反映されない場合は SystemUI または端末を再起動してください。タップが通知パネルの操作と競合する場合はダブルタップをお使いください。</string>
     <string name="settings_refresh">状態を更新</string>
     <string name="settings_section_general">一般</string>
-    <string name="settings_update_auto">更新を自動チェック</string>
-    <string name="settings_update_auto_sum">アプリ起動時に新しいバージョンを確認します</string>
-    <string name="settings_update_check">更新をチェック</string>
     <string name="settings_update_open">更新を取得</string>
-    <string name="settings_update_open_sum">GitHub から最新バージョンを取得</string>
     <string name="settings_section_about">モジュールについて</string>
     <string name="settings_about_version">バージョン：%1$s（%2$d）</string>
     <string name="settings_about_github">GitHub</string>
     <string name="settings_about_github_sum">GitHub でソースコードを見る</string>
     <string name="settings_about_licenses">オープンソースライセンス</string>
     <string name="settings_about_licenses_sum">使用中のサードパーティ製オープンソースライブラリ</string>
-    <string name="update_checking">更新を確認中…</string>
-    <string name="update_latest">最新バージョンです</string>
-    <string name="update_failed">更新の確認に失敗しました。ネットワークを確認してもう一度お試しください</string>
-    <string name="update_dialog_title">新しいバージョンがあります</string>
-    <string name="update_dialog_msg">新しいバージョン %1$s が見つかりました（現在：%2$s）。更新ページを開きますか？</string>
-    <string name="update_go">更新</string>
     <string name="update_later">後で</string>
     <string name="licenses_text">Xposed API（de.robv.android.xposed:api:82）：Apache License 2.0
 このモジュールのソースコード：MIT © kelebao</string>
@@ -47,7 +37,7 @@
     <string name="settings_sync_requested">自動時刻合わせを有効にしました。まもなく同期します</string>
     <string name="settings_preview_hint">ヒント: ステータスバーの時刻（左上）をタップして秒表示を切り替えます</string>
     <string name="tile_label">秒を表示</string>
-    <string name="launcher_label">時計</string>
+    <string name="launcher_label">時計-Fork</string>
     <string name="settings_about_guide">使い方ガイド</string>
     <string name="settings_about_guide_sum">使い方とよくある質問</string>
     <string name="settings_about_author">Author: 阿不1299</string>
@@ -168,7 +158,7 @@
     <string name="settings_advanced_grad_title">グラデーション — 詳細</string>
     <string name="settings_advanced_grad_sum">端点・方向・ライトモードの色</string>
     <string name="settings_advanced_sum">マイプリセット · ライト/ダークのプリセット · グラデーションのライト配色</string>
-    <string name="settings_adaptive_help">システムのダーク/ライトテーマに合わせて色を自動で切り替えます。「ダーク」タブはダークモード用、「ライト」タブはライトモード用の色を編集します。ライト側を未設定のままにすると、ダーク側の色がそのまま使われます。</string>
+    <string name="settings_adaptive_help">オンにすると、時計の色が現在のステータスバーの背景に合わせて切り替わります。暗い背景用と明るい背景用の色を個別に設定できます。明るい背景用の色が未設定の場合は暗い背景用の色を使います。オフにすると配色が固定されます。「システムに従う」を選んだ数字は常に標準の時計色になります。</string>
     <string name="settings_palette_title">カラーピッカー</string>
     <string name="settings_preset_title">マイプリセット</string>
     <string name="settings_preset_group_dark">ダークプリセット</string>
@@ -259,4 +249,42 @@
     <string name="settings_hide_module_icon">Hide module app icon</string>
     <string name="settings_hide_module_icon_sum">Hide the desktop icon; the LSPosed module keeps working</string>
     <string name="settings_hide_module_icon_failed">Unable to change the desktop icon state</string>
+    <string name="settings_scope_restart">Restart scope (SystemUI)</string>
+    <string name="settings_scope_restarting">Restarting SystemUI…</string>
+    <string name="settings_scope_restarted">SystemUI restarted and the module reloaded.</string>
+    <string name="settings_scope_restart_unconfirmed">Could not confirm the restart. Check the module status in LSPosed.</string>
+    <string name="settings_scope_restart_sent">Sent the SystemUI restart command.</string>
+    <string name="settings_scope_restart_root_unavailable">Could not restart SystemUI. Check root access for ClockSeconds.</string>
+    <string name="settings_activation_checking">Checking module status…</string>
+    <string name="settings_activation_retrying">Checking again (%1$d/%2$d)…</string>
+    <string name="settings_activation_recheck">Check again</string>
+    <string name="settings_activation_loaded">Module active</string>
+    <string name="settings_activation_other">Another build is still loaded in SystemUI.</string>
+    <string name="settings_activation_other_hint">After switching builds, restart SystemUI. Keep only the build you use installed.</string>
+    <string name="settings_activation_no_reply">The module loaded during this boot, but SystemUI did not respond. Check again or restart SystemUI.</string>
+    <string name="settings_activation_stale">An older module build is running. Installed version: %1$s. Restart SystemUI, then check again.</string>
+    <string name="settings_activation_inactive">Module inactive. In LSPosed, enable this module and select SystemUI as its scope. Check root access and whether LSPosed is in safe mode.</string>
+    <string name="settings_about_fork_author">Fork author</string>
+    <string name="settings_about_upstream_version">Based on original version</string>
+    <string name="settings_battery_color">Battery colors</string>
+    <string name="settings_battery_color_summary">Choose how the status bar battery is colored</string>
+    <string name="settings_battery_color_native">System colors</string>
+    <string name="settings_battery_color_thresholds">Custom colors by battery level</string>
+    <string name="settings_battery_color_gradient">Follow status bar gradient</string>
+    <string name="settings_battery_color_low_limit">Low range upper limit (%)</string>
+    <string name="settings_battery_color_medium_limit">Medium range upper limit (%)</string>
+    <string name="settings_battery_color_low">Low battery color</string>
+    <string name="settings_battery_color_medium">Medium battery color</string>
+    <string name="settings_battery_color_high">High battery color</string>
+    <string name="settings_battery_color_invalid_limits">Enter whole numbers with 0 ≤ low &lt; medium &lt; 100.</string>
+    <string name="settings_notification_color">Notification bar colors</string>
+    <string name="settings_notification_color_summary">Preview and adjust the shade clock and system icons</string>
+    <string name="settings_battery_adaptive">Automatically switch light and dark palettes</string>
+    <string name="settings_color_preview">Color preview</string>
+    <string name="settings_battery_preview_level">Preview battery percentage</string>
+    <string name="settings_battery_invalid_hex">Enter a six-digit hex color.</string>
+    <string name="settings_notification_clock">Apply clock colors to the shade clock</string>
+    <string name="settings_notification_icons">Apply clock colors to system icons</string>
+    <string name="settings_notification_shared_palette">Shared clock palette</string>
+    <string name="settings_notification_shared_palette_desc">Edit per-digit colors and gradients in the clock color settings.</string>
 </resources>

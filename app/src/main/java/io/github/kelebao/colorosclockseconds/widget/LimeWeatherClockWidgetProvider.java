@@ -354,14 +354,16 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
     /** 组合影响静态层的所有数据为缓存键：尺寸/地点/日期/星期/小时/天气/逐小时温度。 */
     private static String baseKey(Context context, int w, int h, JSONObject cache) {
-            String[] placeNames = PlaceNames.fromCache(
-                    cache == null ? "" : cache.optString("place", ""),
-                    cache == null ? "" : cache.optString("district", ""));
-            String place = placeNames[0];
+        Locale locale = WidgetLocale.current(context);
+        Locale dateLocale = WidgetLocale.usesTraditionalChinese(locale) ? locale : Locale.CHINA;
+        String[] placeNames = PlaceNames.fromCache(
+                cache == null ? "" : cache.optString("place", ""),
+                cache == null ? "" : cache.optString("district", ""));
+        String place = placeNames[0];
         String district = placeNames[1];
         Date now = new Date();
-        String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
-        String weekday = new SimpleDateFormat("EEE", Locale.CHINA).format(now);
+        String date = new SimpleDateFormat("yyyy.MM.dd", dateLocale).format(now);
+        String weekday = new SimpleDateFormat("EEE", dateLocale).format(now);
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         int code = cache == null ? -1 : cache.optInt("code", -1);
         double tempV = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
@@ -375,7 +377,8 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 hs.append(hourlyCodes == null ? -1 : hourlyCodes.optInt(i, -1)).append(',');
             }
         }
-        return "v578|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
+        return "v578|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|"
+                + locale.toLanguageTag() + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -399,19 +402,23 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         dark.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         c.drawRect(new RectF(0, 80, 125 * kx, 126), dark);
 
+        Locale locale = WidgetLocale.current(context);
+        Locale dateLocale = WidgetLocale.usesTraditionalChinese(locale) ? locale : Locale.CHINA;
         String[] placeNames = PlaceNames.fromCache(
-                    cache == null ? "" : cache.optString("place", ""),
-                    cache == null ? "" : cache.optString("district", ""));
-            String place = placeNames[0];
+                cache == null ? "" : cache.optString("place", ""),
+                cache == null ? "" : cache.optString("district", ""));
+        String place = placeNames[0];
         String district = placeNames[1];
-        String area = place.isEmpty() ? "定位中" : (district.isEmpty() ? place : place + " · " + district);
+        String area = place.isEmpty() ? context.getString(R.string.weather_widget_locating)
+                : WidgetLocale.displayChinese(district.isEmpty() ? place : place + " · " + district,
+                        locale);
 
         drawPin(c, 300 * kx, 112, dark);
         text(c, area, 390 * kx, 132, 90, DARK, true, Paint.Align.LEFT);
 
         Date now = new Date();
-        String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
-        String weekday = new SimpleDateFormat("EEE", Locale.CHINA).format(now);
+        String date = new SimpleDateFormat("yyyy.MM.dd", dateLocale).format(now);
+        String weekday = new SimpleDateFormat("EEE", dateLocale).format(now);
         text(c, date + " / " + weekday, 2490 * kx, 200, 84, DARK, true, Paint.Align.RIGHT);
         Paint line = paint(DARK);
         line.setStrokeWidth(5);
@@ -427,7 +434,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         int code = cache == null ? -1 : cache.optInt("code", -1);
         double tempV = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
         String temp = Double.isNaN(tempV) ? "--°C" : Math.round(tempV) + "°C";
-        String cond = WeatherCodes.label(code);
+        String cond = WidgetLocale.displayChinese(WeatherCodes.label(code), locale);
         Paint weatherPaint = paint(DARK);
         weatherPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         weatherPaint.setTextSize(104);

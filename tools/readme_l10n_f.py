@@ -62,7 +62,7 @@ TEXTS = {
         'cap_grad': 'Renk geçişi: başlangıçtan bitişe, 6 hazır veya iki uç özel',
         'h_install': 'Kurulum',
         'install': [
-            'En son APKyı [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest) sayfasından indirin',
+            'En son APKyı [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest) sayfasından indirin',
             'Modülü **LSPosed** içinde etkinleştirin ve kapsamı **Sistem UI** (`com.android.systemui`) yapın',
             'SystemUI sürecini veya cihazı yeniden başlatın',
             'Ayarlar ekranını **LSPosed yöneticisinden** açın (başlatıcı simgesi oluşturulmaz)',
@@ -159,7 +159,7 @@ TEXTS = {
             ('b', 'ColorOS dışı bir cihazda çalışmıyorsa debug derlemesinde `candidate:` / `CONFIG CLOCK:` çıktısına bakıp saat sınıfı veya kaynak adının kurallara uyduğunu kontrol edin.'),
         ],
         'h_feedback': 'Geri bildirim',
-        'feedback': 'Soru, öneri veya hata bildirimi için [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues) açabilirsiniz.',
+        'feedback': 'Soru, öneri veya hata bildirimi için [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues) açabilirsiniz.',
         'h_license': 'License',
     },
 }

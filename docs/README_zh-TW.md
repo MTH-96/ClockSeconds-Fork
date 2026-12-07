@@ -1,21 +1,22 @@
 <div align="center">
 
-[简体中文](../README.md) · [English](README_EN.md) · **繁體中文** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
+[简体中文](README_zh-CN.md) · [English](README_EN.md) · **繁體中文** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
 
 </div>
 
 <div align="center">
 
-# 時間顯示秒數（Show Seconds in Time）
+# 時間顯示秒數（Show Seconds in Time）-Fork
+
+[Fork](https://github.com/MTH-96/ClockSeconds-Fork) v1.1 由 **MTH-96** 維護，基於 **kelebao（阿不1299）** 的 [ClockSeconds v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36)。
 
 讓狀態列時間顯示**秒**，單擊即切換。六個數字可**逐位上色**，也能整串鋪一條**漸層**。<br>**長按**彈出毛玻璃懸浮視窗即時顯示**網路時間**（可拖曳、可縮放，同樣支援漸層）；還能排**自訂任務**，到點自動開秒。<br>核心鏈路只用 AOSP 公開 API（OPPO / 一加 / realme 私有類別為選用增強、找不到即跳過）。已在 ColorOS 15 / 16 實機驗證。
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-v1.1-blue.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
-[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
+[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
-[![stars](https://img.shields.io/github/stars/kelebao/ClockSeconds.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/stargazers)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/blob/main/LICENSE)
 
 </div>
 
@@ -61,7 +62,7 @@
 
 ## 安裝
 
-1. 從 [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest) 下載最新 APK
+1. 從 [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest) 下載最新 APK
 2. 在 **LSPosed** 啟用本模組，作用域勾選 **系統介面**（`com.android.systemui`）
 3. 重新啟動 SystemUI 程序，或重新開機
 4. 從 **LSPosed 管理器**開啟設定頁（桌面不生成圖示）
@@ -74,6 +75,8 @@
 
 ## 使用
 
+- **電量顏色**提供系統原色、依電量門檻自訂配色、跟隨狀態列漸層三種模式。預設由系統控制。門檻模式可設定低、中、高三段顏色，以及低、中段的百分比上限。
+- **重啟作用域（SystemUI）**可從設定首頁重新載入模組。
 - **單擊狀態列時間**：切換顯秒開/關（預設手勢）；也可在設定頁改為**雙擊**。
 - **長按狀態列時間**：彈出毛玻璃視窗顯示**網路時間**，拖曳可移動，點一下時間浮現**關閉**（右上）/ **縮放**（左下）按鈕。
 - **數字顏色**卡分兩頁：「逐位顏色」為六個數字單獨配色；「漸層」把整串鋪成一條色帶（頁籤本身就是開關）。
@@ -169,8 +172,8 @@ export JAVA_HOME=/path/to/jdk-17-or-21
 
 ## 意見回饋
 
-有問題、建議或使用心得？歡迎到 [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues) 留言，我會盡快回覆。
+有問題、建議或使用心得？歡迎到 [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues) 留言，我會盡快回覆。
 
 ## License
 
-[MIT](LICENSE) © kelebao
+[MIT 授權](../LICENSE) · 原版 © kelebao · Fork 修改 © 2026 MTH-96

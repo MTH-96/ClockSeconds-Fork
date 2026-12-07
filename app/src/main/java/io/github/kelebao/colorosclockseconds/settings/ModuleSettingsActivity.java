@@ -112,15 +112,13 @@ import io.github.kelebao.colorosclockseconds.R;
  */
 public final class ModuleSettingsActivity extends Activity {
 
-    /** 模块仓库 Releases 页（LSPosed 模块仓库，tag = versionCode-versionName）。 */
-    private static final String RELEASES_URL =
-            "https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases";
-    /** 源码仓库主页。 */
-    private static final String REPO_URL = "https://github.com/kelebao/ClockSeconds";
+    private static final String REPO_URL = "https://github.com/MTH-96/ClockSeconds-Fork";
+    private static final String RELEASES_URL = REPO_URL + "/releases";
+    private static final String UPSTREAM_RELEASE_URL =
+            "https://github.com/kelebao/ClockSeconds/releases/tag/" + BuildConfig.UPSTREAM_VERSION;
     private static final String COOLAPK_URL = "https://www.coolapk.com/u/609816";
 
     public static final String PREFS_NAME = BatteryTestRecorder.PREFS_NAME;
-    private static final String KEY_AUTO_UPDATE = "auto_update";
 
     /** 耗电测试：总开关，关闭表示不进行任何测试。 */
     private static final String KEY_BATTERY_TEST_ENABLED = BatteryTestRecorder.KEY_ENABLED;
@@ -277,9 +275,7 @@ public final class ModuleSettingsActivity extends Activity {
     /** 正在拖动滑块：这期间不回写滑块进度，避免手指与 setProgress 互相拉扯（vc598）。 */
     private boolean mMarkSizeTracking;
     /** 「通知栏时间显秒」开关与其配置缓存（默认关闭）。 */
-    private Switch mQsClockSwitch;
     private TextView mDesktopWidgetAdd;
-    private boolean mCfgQsClockOn;
     private TextView mMarkSummary;
     private LinearLayout mMarkCard;
     // 调试开关（仅 DEBUG 包）：切换预览文字的渲染路径，用于定位「ColorOS 15 预览渐变按字形跳变」。
@@ -501,6 +497,7 @@ public final class ModuleSettingsActivity extends Activity {
     private static final int ACTIVE_LIKELY = 4;
     /** vc614：PONG 来自另一个包（legacy/modern 或已卸载但 SystemUI 仍持有旧代码）。 */
     private static final int ACTIVE_OTHER_FLAVOR = 5;
+    private int mActivationState = ACTIVE_CHECKING;
     private View mActiveDot;
     private TextView mActiveText;
     /** 「模块已激活」卡片：检测到已激活就整卡隐藏，只在未激活时才提示。 */
@@ -588,7 +585,6 @@ public final class ModuleSettingsActivity extends Activity {
         refreshStatus();
         maybeShowIntro();
         maybeShowApi102Notice();
-        maybeAutoCheckUpdate();
     }
 
     /**
@@ -608,12 +604,8 @@ public final class ModuleSettingsActivity extends Activity {
         // vc391：已有桌面组件时，回到设置页即恢复秒刷新（升级/重启后系统不一定再发 onUpdate）。
         io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.sync(this);
         refreshDesktopWidgetAddButton();
-        // U-20261115⑭：首页跟随系统深浅色模式决定编辑哪一组键（mLightMode 原本从未赋值恒 false，
-        // 浅色系统下改色全写常规键；若浅色调色板已启用，状态栏显示浅色组 → 改色“看不到”）。
-        mLightMode = ClockSecondsConfig.isSystemLightMode(getContentResolver(),
-                (getResources().getConfiguration().uiMode
-                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                        != android.content.res.Configuration.UI_MODE_NIGHT_YES);
+        // 首页在 applyStatusBarAppearance() 中声明与当前页面一致的状态栏明暗。
+        mLightMode = !night;
         // U-20261115⑨：返回本页时让页签跟随配置实际状态（在高级页改了单色/渐变，回来页签要同步，
         // 否则停在渐变页但页签还亮在单色 —— 页签即开关语义下两者必须一致）。
         if (mTabDigit != null && mCfgGradientOn != mGradPage) {
@@ -906,6 +898,7 @@ public final class ModuleSettingsActivity extends Activity {
         buildDualInstallCard(root);
 
         buildActivationCard(root);
+        buildScopeRestartButton(root);
         buildPreviewCard(root);
         buildStatsRow(root);
         buildColorCard(root);
@@ -918,7 +911,6 @@ public final class ModuleSettingsActivity extends Activity {
             buildDiagnosticCard(root);
             buildBatteryTestCard(root);
         }
-        buildUpdateCard(root);
         buildAboutCard(root);
         buildPrimaryButton(root);
         buildFooter(root);
@@ -1252,10 +1244,6 @@ public final class ModuleSettingsActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
-        if (mUpdateCheckHandle != null) {
-            mUpdateCheckHandle.cancel();
-            mUpdateCheckHandle = null;
-        }
         mPingHandler.removeCallbacks(mDiagSendRunnable);
         if (mPressPool != null) {
             mPressPool.release();
@@ -1350,7 +1338,7 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgHourColorOn = ClockSecondsConfig.isHourColorEnabled(getContentResolver());
         mCfgHourColor = ClockSecondsConfig.getHourColor(getContentResolver());
         mCfgDigitColors = ClockSecondsConfig.getDigitColors(getContentResolver());
-        // 明暗自适应（t4 起常驻开启、开关已移除）：_light 副键缓存要在构建卡片前读好，
+        // 明暗自适应：_light 副键缓存要在构建卡片前读好，
         // 晚读会让色块与摘要停在常规键（暗色）的值上。
         mAdaptiveColor = ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver());
         reloadLightCaches();
@@ -1901,13 +1889,9 @@ public final class ModuleSettingsActivity extends Activity {
     /** 渐变端点色：用户自定义优先，未自定义时回落到首位 / 末位数字的颜色。
      *  （自适应浅色页：端点浅色副键优先，未设副键再走常规解析。） */
     private int gradientTargetColor(int which) {
-        if (lightPaletteActive()) {   // U-20261115⑬ + U-20261116b：副键真色优先（含 FOLLOW 位）、副键 FOLLOW 回落常规键，与模块同语义
-            Integer light = which == 0 ? mCfgGradStartLight : mCfgGradEndLight;
-            if (light != null) {
-                return light;
-            }
-        }
-        int stored = which == 0 ? mCfgGradStart : mCfgGradEnd;
+        int stored = ClockSecondsConfig.resolvePaletteColor(
+                which == 0 ? mCfgGradStart : mCfgGradEnd,
+                which == 0 ? mCfgGradStartLight : mCfgGradEndLight, lightPaletteActive());
         if (stored != ClockSecondsConfig.GRADIENT_COLOR_AUTO) {
             return stored;
         }
@@ -2008,9 +1992,12 @@ public final class ModuleSettingsActivity extends Activity {
     private void buildDisplayCard(LinearLayout root) {
         LinearLayout card = card();
         card.setPadding(dp(18), dp(16), dp(18), dp(12));
-        buildQsClockSection(card);
+        card.addView(linkRow(R.string.settings_notification_color, R.string.settings_notification_color_summary,
+                v -> startActivity(new Intent(this, StatusColorSettingsActivity.class))));
         card.addView(dashedDivider());
-        buildStatusIconGradientSection(card);
+        card.addView(linkRow(R.string.settings_battery_color, R.string.settings_battery_color_summary,
+                v -> startActivity(new Intent(this, StatusColorSettingsActivity.class)
+                        .putExtra(StatusColorSettingsActivity.EXTRA_BATTERY, true))));
         card.addView(dashedDivider());
         buildClockBoldSection(card);
         card.addView(dashedDivider());
@@ -2044,53 +2031,6 @@ public final class ModuleSettingsActivity extends Activity {
         lp.bottomMargin = dp(13);
         line.setLayoutParams(lp);
         return line;
-    }
-
-    /**
-     * 「通知栏时间显秒」卡片：放在「数字颜色」卡下面，默认关闭。
-     *
-     * <p>打开后下拉通知面板顶部那个大时钟与状态栏完全一致（同样显秒、同样的逐位颜色 / 渐变）；
-     * 关闭时面板保持系统原样。面板时钟是另一个控件（ColorOS 上是 qs_footer_clock，控制中心是
-     * oplus_qs_clock），所以必须单独给一个开关，不能跟状态栏开关绑死。</p>
-     */
-    private void buildQsClockSection(LinearLayout card) {
-        mCfgQsClockOn = ClockSecondsConfig.isQsClockEnabled(getContentResolver());
-
-        LinearLayout titleRow = new LinearLayout(this);
-        titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView title = new TextView(this);
-        title.setText(R.string.settings_qs_clock_title);
-        title.setTextSize(15f);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setTextColor(text());
-        titleRow.addView(title);
-
-        View spacer = new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        titleRow.addView(spacer);
-
-        mQsClockSwitch = new Switch(this);
-        mQsClockSwitch.setChecked(mCfgQsClockOn);
-        styleSwitch(mQsClockSwitch);
-        mQsClockSwitch.setOnCheckedChangeListener((button, checked) -> {
-            mCfgQsClockOn = checked;
-            applyQsClockConfig();
-        });
-        titleRow.addView(mQsClockSwitch);
-        card.addView(titleRow);
-
-        TextView desc = new TextView(this);
-        desc.setText(R.string.settings_qs_clock_desc);
-        desc.setTextSize(11f);
-        desc.setTextColor(text2());
-        desc.setPadding(0, dp(6), 0, 0);
-        card.addView(desc);
-
-        // 合并卡里不能挂整卡点击（会误触其它条目）：点标题行 / 描述行切开关，与右侧开关等价。
-        titleRow.setOnClickListener(v -> mQsClockSwitch.setChecked(!mQsClockSwitch.isChecked()));
-        desc.setOnClickListener(v -> mQsClockSwitch.setChecked(!mQsClockSwitch.isChecked()));
     }
 
     /** 桌面时间组件：默认开启；设置页只提供组件预览入口。 */
@@ -2155,60 +2095,6 @@ public final class ModuleSettingsActivity extends Activity {
         boolean show = io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.isEnabled(this)
                 && !io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.hasWidgets(this);
         mDesktopWidgetAdd.setVisibility(show ? View.VISIBLE : View.GONE);
-    }
-
-    /** 写入「通知栏时间跟随状态栏」开关（设置页无 WRITE_SECURE_SETTINGS，走广播由 SystemUI 代写）。 */
-    private void applyQsClockConfig() {
-        final boolean on = mCfgQsClockOn;
-        Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_QS_CLOCK)
-                .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
-        applyConfig(ClockSecondsConfig.QS_CLOCK_ENABLED_KEY, on ? 1 : 0, intent, ok -> {
-            if (!ok) {
-                toastWriteFailed();
-            }
-        });
-    }
-
-    /** vc401：状态栏右侧图标整排跟随时间颜色，默认关闭；点标题或描述也能切换。 */
-    private void buildStatusIconGradientSection(LinearLayout card) {
-        LinearLayout titleRow = new LinearLayout(this);
-        titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView title = new TextView(this);
-        title.setText(R.string.settings_status_icon_gradient_title);
-        title.setTextSize(15f);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setTextColor(text());
-        titleRow.addView(title);
-
-        View spacer = new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        titleRow.addView(spacer);
-
-        Switch sw = new Switch(this);
-        sw.setChecked(ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver()));
-        styleSwitch(sw);
-        sw.setOnCheckedChangeListener((button, checked) -> applyStatusIconGradientConfig(checked));
-        titleRow.addView(sw);
-        card.addView(titleRow);
-
-        TextView desc = new TextView(this);
-        desc.setText(R.string.settings_status_icon_gradient_desc);
-        desc.setTextSize(11f);
-        desc.setTextColor(text2());
-        desc.setPadding(0, dp(6), 0, 0);
-        card.addView(desc);
-
-        titleRow.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
-        desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
-    }
-
-    /** 写入「状态栏图标跟随时间颜色」开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）。 */
-    private void applyStatusIconGradientConfig(boolean on) {
-        applyStatusIconGradientConfig(on, ok -> {
-            if (!ok) toastWriteFailed();
-        });
     }
 
     /** 耗电测试用：带写入结果回调，便于在记录里标记阶段切换是否真正生效。 */
@@ -4939,25 +4825,17 @@ public final class ModuleSettingsActivity extends Activity {
      */
     private int adaptPreviewColor(int color) {
         final int sys = ClockSecondsConfig.getSystemTextColor(getContentResolver(), text());
-        if (color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
-            return sys;
-        }
-        return ClockSecondsConfig.adaptColorForBackground(color, sys);
+        return ClockSecondsConfig.renderDigitColor(color, sys, mAdaptiveColor || mCfgGradientOn);
     }
-    /**
-     * 浅色调色板当前是否参与显示（U-20261115⑭）：与模块 effectiveSlotColor/gradientRawStart/End
-     * 完全同语义——epoch 已置位 && 自适应开 && 系统浅色模式（secure ui_night_mode 为准，
-     * 页面 Resources uiMode 只作键缺失时的回落）。
-     */
+
+    /** 首页预览使用状态栏当前的原生文字色选择配色。 */
     private boolean lightPaletteActive() {
         if (!mAdaptiveColor
                 || !ClockSecondsConfig.isLightPaletteUsed(getContentResolver())) {
             return false;
         }
-        return ClockSecondsConfig.isSystemLightMode(getContentResolver(),
-                (getResources().getConfiguration().uiMode
-                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                        != android.content.res.Configuration.UI_MODE_NIGHT_YES);
+        return ClockSecondsConfig.isLightStatusBarBackground(
+                ClockSecondsConfig.getSystemTextColor(getContentResolver(), text()));
     }
 
 
@@ -5142,24 +5020,13 @@ public final class ModuleSettingsActivity extends Activity {
 
     /** 某一位当前的颜色（FOLLOW = 跟随系统）。自适应浅色页优先读浅色副键：真色优先；副键显式 FOLLOW(0) = 浅色下跟随系统；未设（null）回落常规键。 */
     private int slotColor(int slot) {
-        // U-20261115⑬ + U-20261116d + U-20261116x：预览与模块同语义——浅色副键真色永远优先
-        // （含常规键=FOLLOW 位）；副键显式 FOLLOW(0)（浅色页点过「跟随系统」）返回 FOLLOW，
-        // 预览按系统文字色渲染、「跟随系统」圆点选中态正确；副键未设（null）回落常规键。
         if (mCfgDigitColors == null || slot < 0 || slot >= mCfgDigitColors.length) {
             return ClockSecondsConfig.DIGIT_COLOR_FOLLOW;
         }
-        int normal = mCfgDigitColors[slot];
-        if (lightPaletteActive()) {
-            Integer[] light = mCfgDigitLightColors;
-            Integer c = light != null && slot >= 0 && slot < light.length ? light[slot] : null;
-            if (c != null && c != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
-                return c;
-            }
-            if (c != null) {
-                return ClockSecondsConfig.DIGIT_COLOR_FOLLOW;   // U-20261116x：浅色下跟随系统
-            }
-        }
-        return normal;
+        Integer[] light = mCfgDigitLightColors;
+        Integer lightColor = light != null && slot < light.length ? light[slot] : null;
+        return ClockSecondsConfig.resolvePaletteColor(mCfgDigitColors[slot],
+                lightColor, lightPaletteActive());
     }
 
     /** 位名（时十/时个/分十/分个/秒十/秒个），随语言走 settings_digit_slots 的逗号分隔列表。 */
@@ -5186,6 +5053,13 @@ public final class ModuleSettingsActivity extends Activity {
 
     /** 调色盘：自绘 HSV 面板 + 色相条，确定后立即生效。 */
     private void showPaletteDialog(final int slot) {
+        int color = slotColor(slot);
+        showPaletteDialog(getString(R.string.settings_digit_palette),
+                color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW ? HOUR_COLORS[0] : color,
+                selected -> applyDigitColor(slot, selected));
+    }
+
+    private void showPaletteDialog(String title, int start, java.util.function.IntConsumer onColor) {
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(14), dp(18), dp(2));
@@ -5207,11 +5081,6 @@ public final class ModuleSettingsActivity extends Activity {
         hex.setPadding(0, dp(12), 0, 0);
         box.addView(hex);
 
-        // 起始色：该位当前色；跟随系统时从默认红起步。
-        int start = slotColor(slot);
-        if (start == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
-            start = HOUR_COLORS[0];
-        }
         panel.setColor(start);
         hueBar.setColor(start);
         final Runnable syncHex = () -> hex.setText(swatchDesc(panel.getColor()));
@@ -5223,11 +5092,11 @@ public final class ModuleSettingsActivity extends Activity {
         syncHex.run();
 
         new AlertDialog.Builder(this)
-                .setTitle(R.string.settings_digit_palette)
+                .setTitle(title)
                 .setView(box)
                 .setNegativeButton(R.string.settings_cancel, null)
                 .setPositiveButton(android.R.string.ok,
-                        (dialog, which) -> applyDigitColor(slot, panel.getColor()))
+                        (dialog, which) -> onColor.accept(panel.getColor()))
                 .show();
     }
 
@@ -5484,34 +5353,10 @@ public final class ModuleSettingsActivity extends Activity {
         fontInfo.setText("本机预览字体：" + describePreviewColonMetrics());
         card.addView(fontInfo);
 
-        // 按钮行：重启 / 诊断。
+        // 按钮行：诊断。
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView restartBtn = pillButton("重启 SystemUI");
-        restartBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) {{
-            setMarginEnd(dp(8));
-        }});
-        restartBtn.setOnClickListener(v -> {
-            // 记录重启前的心跳时间戳，用于重启后确认模块真的重新加载了。
-            long beforeTs = ClockSecondsConfig.parseActiveTs(
-                    ClockSecondsConfig.readActiveHeartbeat(getContentResolver()));
-            try {
-                Intent it = new Intent(ClockSecondsConfig.ACTION_RESTART_SYSTEMUI);
-                it.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
-                sendBroadcast(it);
-                Toast.makeText(this, "正在重启 SystemUI…", Toast.LENGTH_SHORT).show();
-            } catch (Throwable t) {
-                Toast.makeText(this, "重启失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
-                return;
-            }
-            pollRestartConfirm(beforeTs, 0);
-        });
-        row.addView(restartBtn);
-        restartBtn.setClipToOutline(true);
-        mPressTilt.register(restartBtn, 0xFFFFFFFF);   // 实心强调色底：白色高光才有反馈
 
         TextView diagBtn = pillButton("运行诊断");
         diagBtn.setLayoutParams(new LinearLayout.LayoutParams(
@@ -5681,10 +5526,10 @@ public final class ModuleSettingsActivity extends Activity {
         mActiveText.setTextColor(text());
         mActiveText.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        mActiveText.setText("正在检测模块状态…");
+        mActiveText.setText(R.string.settings_activation_checking);
         row.addView(mActiveText);
 
-        TextView recheck = pillButton("重新检测");
+        TextView recheck = pillButton(getString(R.string.settings_activation_recheck));
         recheck.setTextSize(12f);
         recheck.setPadding(dp(14), dp(6), dp(14), dp(6));
         recheck.setOnClickListener(v -> pingModule());
@@ -5932,8 +5777,8 @@ public final class ModuleSettingsActivity extends Activity {
         if (mPingAttempt < PING_MAX_RETRIES) {
             mPingAttempt++;
             if (mActiveText != null) {
-                mActiveText.setText("正在重试检测（" + (mPingAttempt + 1) + "/"
-                        + (PING_MAX_RETRIES + 1) + "）…");
+                mActiveText.setText(getString(R.string.settings_activation_retrying,
+                        mPingAttempt + 1, PING_MAX_RETRIES + 1));
             }
             mPingHandler.removeCallbacks(mPingRetryRunnable);
             mPingHandler.postDelayed(mPingRetryRunnable, 400L);
@@ -5989,48 +5834,38 @@ public final class ModuleSettingsActivity extends Activity {
                 && !version.equals(BuildConfig.VERSION_NAME)) {
             state = ACTIVE_NO_MISMATCH;
         }
+        mActivationState = state;
         int color;
         String msg;
         if (state == ACTIVE_YES) {
             color = 0xFF4CAF50;
-            StringBuilder sb = new StringBuilder("模块已激活");
+            StringBuilder sb = new StringBuilder(getString(R.string.settings_activation_loaded));
             if (version != null && !version.isEmpty()) {
                 sb.append(" · v").append(version);
             }
-            sb.append("（显秒").append(secondsOn ? "开" : "关").append("）");
+            sb.append(" · ").append(getString(
+                    secondsOn ? R.string.settings_enabled : R.string.settings_disabled));
             msg = sb.toString();
         } else if (state == ACTIVE_OTHER_FLAVOR) {
             color = 0xFFFFB300;
-            StringBuilder sb = new StringBuilder("检测到另一个版本仍在系统界面运行");
-            if (version != null && !version.isEmpty()) sb.append("（v").append(version).append("）");
+            StringBuilder sb = new StringBuilder(getString(R.string.settings_activation_other));
+            if (version != null && !version.isEmpty()) sb.append(" (v").append(version).append(")");
             if (mOtherPongPackage != null && !mOtherPongPackage.isEmpty()) {
-                sb.append("（").append(mOtherPongPackage).append("）");
+                sb.append(" (").append(mOtherPongPackage).append(")");
             }
-            sb.append("。如果已经卸载/切换版本，SystemUI 仍持有旧代码，必须重启 SystemUI 或手机；"
-                    + "如果两个版本都装着，请只保留一个");
-            msg = sb.toString();
+            msg = sb.append('\n').append(getString(R.string.settings_activation_other_hint)).toString();
         } else if (state == ACTIVE_LIKELY) {
             color = 0xFFFFB300;
-            StringBuilder sb = new StringBuilder("本次开机后模块注入过");
-            if (version != null && !version.isEmpty()) sb.append("（心跳 v").append(version).append("）");
-            sb.append("，但本次 PING 无响应：SystemUI 可能刚重启/正忙，或回传被系统拦截。");
-            sb.append("请点「重新检测」；仍不行用「重启 SystemUI」");
-            msg = sb.toString();
+            msg = getString(R.string.settings_activation_no_reply);
         } else if (state == ACTIVE_NO_MISMATCH) {
             color = 0xFFFFB300;
-            StringBuilder sb = new StringBuilder("模块在运行，但运行的是旧版本");
-            if (version != null && !version.isEmpty()) sb.append(" v").append(version);
-            sb.append("（已安装 v").append(BuildConfig.VERSION_NAME).append("）。");
-            sb.append("覆盖更新后请点「重启 SystemUI」或重启手机，再重新检测");
-            msg = sb.toString();
+            msg = getString(R.string.settings_activation_stale, BuildConfig.VERSION_NAME);
         } else if (state == ACTIVE_NO) {
             color = 0xFFE53935;
-            msg = "未检测到模块运行。若已勾选仍提示：① 临时 root 重启后 LSPosed 未生效，请先恢复 root 再重启手机；"
-                    + "② LSPosed 未勾选「系统界面」作用域；③ LSPosed 安全模式（重启手机恢复）；"
-                    + "④ modern/legacy 包装反了。检查后点「重新检测」";
+            msg = getString(R.string.settings_activation_inactive);
         } else {
             color = 0xFFFFB300;
-            msg = "正在检测模块状态…";
+            msg = getString(R.string.settings_activation_checking);
         }
         if (mActiveDot != null && mActiveDot.getBackground() instanceof GradientDrawable) {
             ((GradientDrawable) mActiveDot.getBackground()).setColor(color);
@@ -6778,22 +6613,95 @@ public final class ModuleSettingsActivity extends Activity {
         return String.format(java.util.Locale.US, "#%08X", c);
     }
 
-    /**
-     * 重启后轮询心跳：SystemUI 重新加载模块会写新的心跳时间戳，据此确认「真的重启了」。
-     * 最多等约 12 秒；成功则提示并顺带刷新激活状态。
-     */
-    private void pollRestartConfirm(final long beforeTs, final int attempt) {
+    private void buildScopeRestartButton(LinearLayout root) {
+        TextView button = pillButton(getString(R.string.settings_scope_restart));
+        button.setMinHeight(dp(48));
+        button.setClipToOutline(true);
+        mPressTilt.register(button, 0xFFFFFFFF);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.END;
+        lp.bottomMargin = dp(12);
+        root.addView(button, lp);
+        button.setOnClickListener(v -> restartScope(button));
+    }
+
+    private void restartScope(View button) {
+        button.setEnabled(false);
+        Toast.makeText(this, R.string.settings_scope_restarting, Toast.LENGTH_SHORT).show();
+        if (mActivationState == ACTIVE_NO) {
+            restartScopeWithRoot(button);
+            return;
+        }
+        try {
+            long before = Settings.Secure.getLong(getContentResolver(),
+                    ClockSecondsConfig.MODULE_LOAD_ELAPSED_KEY, 0L);
+            sendSystemUiRestart();
+            pollRestartConfirm(button, before, 0);
+        } catch (RuntimeException e) {
+            button.setEnabled(true);
+            Toast.makeText(this, R.string.settings_scope_restart_unconfirmed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void sendSystemUiRestart() {
+        sendBroadcast(new Intent(ClockSecondsConfig.ACTION_RESTART_SYSTEMUI)
+                .setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE));
+    }
+
+    private void restartScopeWithRoot(View button) {
+        new Thread(() -> {
+            boolean sent = false;
+            Process process = null;
+            try {
+                String target = ClockSecondsConfig.SYSTEM_UI_PACKAGE;
+                String command = "pids=$(/system/bin/pidof " + target + " " + target + ":ui); "
+                        + "[ -n \"$pids\" ] && /system/bin/kill -TERM $pids";
+                process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
+                sent = process.waitFor(25, java.util.concurrent.TimeUnit.SECONDS)
+                        && process.exitValue() == 0;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (java.io.IOException | SecurityException ignored) {
+                // A device without a working su cannot restart an uninjected scope.
+            } finally {
+                if (process != null) {
+                    process.destroy();
+                }
+            }
+            boolean requested = sent;
+            mPingHandler.postDelayed(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                button.setEnabled(true);
+                Toast.makeText(this, requested ? R.string.settings_scope_restart_sent
+                        : R.string.settings_scope_restart_root_unavailable, Toast.LENGTH_LONG).show();
+                if (requested) {
+                    pingModule();
+                }
+            }, requested ? 2000L : 0L);
+        }, "ClockSeconds-SystemUI-Restart").start();
+    }
+
+    /** PING refreshes the activation heartbeat, so only a new receiver registration confirms a restart. */
+    private void pollRestartConfirm(View button, long before, int attempt) {
         mPingHandler.postDelayed(() -> {
-            long now = ClockSecondsConfig.parseActiveTs(
-                    ClockSecondsConfig.readActiveHeartbeat(getContentResolver()));
-            if (now > beforeTs) {
-                Toast.makeText(this, "SystemUI 已重启 ✓", Toast.LENGTH_SHORT).show();
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            long loaded = Settings.Secure.getLong(getContentResolver(),
+                    ClockSecondsConfig.MODULE_LOAD_ELAPSED_KEY, 0L);
+            if (loaded > 0L && loaded != before) {
+                button.setEnabled(true);
+                Toast.makeText(this, R.string.settings_scope_restarted, Toast.LENGTH_SHORT).show();
                 pingModule();
-            } else if (attempt < 12) {
-                pollRestartConfirm(beforeTs, attempt + 1);
+            } else if (attempt < 11) {
+                pollRestartConfirm(button, before, attempt + 1);
             } else {
-                Toast.makeText(this, "重启未确认，请稍候查看激活状态，或手动重启 SystemUI",
-                        Toast.LENGTH_LONG).show();
+                button.setEnabled(true);
+                Toast.makeText(this, R.string.settings_scope_restart_unconfirmed, Toast.LENGTH_LONG).show();
+                pingModule();
             }
         }, 1000L);
     }
@@ -6812,9 +6720,7 @@ public final class ModuleSettingsActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确定重启", (d, w) -> {
                     try {
-                        Intent it = new Intent(ClockSecondsConfig.ACTION_RESTART_SYSTEMUI);
-                        it.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
-                        sendBroadcast(it);
+                        sendSystemUiRestart();
                     } catch (Throwable ignored) {
                         // 广播失败也继续重开应用
                     }
@@ -6919,56 +6825,19 @@ public final class ModuleSettingsActivity extends Activity {
         return row;
     }
 
-    private void buildUpdateCard(LinearLayout root) {
-        LinearLayout card = card();
-        card.setPadding(dp(18), dp(6), dp(18), dp(6));
-
-        LinearLayout autoRow = new LinearLayout(this);
-        autoRow.setOrientation(LinearLayout.HORIZONTAL);
-        autoRow.setGravity(Gravity.CENTER_VERTICAL);
-        autoRow.setPadding(0, dp(12), 0, dp(12));
-
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView t1 = new TextView(this);
-        t1.setText(R.string.settings_update_auto);
-        t1.setTextSize(15f);
-        t1.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        t1.setTextColor(text());
-        texts.addView(t1);
-        TextView t2 = new TextView(this);
-        t2.setText(R.string.settings_update_auto_sum);
-        t2.setTextSize(11f);
-        t2.setTextColor(text2());
-        t2.setPadding(0, dp(3), 0, 0);
-        texts.addView(t2);
-        autoRow.addView(texts);
-
-        Switch autoSwitch = new Switch(this);
-        autoSwitch.setChecked(prefs().getBoolean(KEY_AUTO_UPDATE, true));
-        styleSwitch(autoSwitch);
-        autoSwitch.setOnCheckedChangeListener((v, checked) -> {
-            prefs().edit().putBoolean(KEY_AUTO_UPDATE, checked).apply();
-            if (checked) {
-                runUpdateCheck(true);
-            }
-        });
-        autoRow.addView(autoSwitch);
-        card.addView(autoRow);
-        card.addView(divider());
-        card.addView(linkRow(R.string.settings_update_open, R.string.settings_update_open_sum,
-                v -> openUrl(RELEASES_URL)));
-        root.addView(card);
-    }
-
     private void buildAboutCard(LinearLayout root) {
         LinearLayout card = card();
         card.setPadding(dp(18), dp(6), dp(18), dp(6));
 
         card.addView(valueRow(getString(R.string.settings_about_version,
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), null));
+        card.addView(divider());
+        card.addView(valueRow(getString(R.string.settings_about_fork_author), BuildConfig.FORK_AUTHOR));
+        card.addView(divider());
+        LinearLayout upstream = valueRow(getString(R.string.settings_about_upstream_version),
+                BuildConfig.UPSTREAM_VERSION);
+        upstream.setOnClickListener(v -> openUrl(UPSTREAM_RELEASE_URL));
+        card.addView(upstream);
         card.addView(divider());
         card.addView(linkRow(R.string.settings_about_github, R.string.settings_about_github_sum,
                 v -> openUrl(REPO_URL)));
@@ -6986,7 +6855,7 @@ public final class ModuleSettingsActivity extends Activity {
 
     private void buildPrimaryButton(LinearLayout root) {
         TextView button = new TextView(this);
-        button.setText(R.string.settings_update_check);
+        button.setText(R.string.settings_update_open);
         button.setTextSize(15f);
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setTextColor(0xFFFFFFFF);
@@ -6998,10 +6867,10 @@ public final class ModuleSettingsActivity extends Activity {
         bg.setColor(accent());
         button.setBackground(bg);
         button.setElevation(dp(2));
-        button.setOnClickListener(v -> runUpdateCheck(true));
+        button.setOnClickListener(v -> openUrl(RELEASES_URL));
         button.setClickable(true);   // 无障碍
 
-        // 主按钮「检查更新」也套用按压倾斜 + 高光 + 按压音，与各卡片一致。
+        // 发行为私人仓库内容，由 GitHub 在浏览器中处理登录。
         // 实心强调色底上再叠强调色高光不可见，故传白色 → 35% 径向白光才有反馈。
         button.setClipToOutline(true);        // 高光裁到胶囊圆角，避免溢出
         mPressTilt.register(button, 0xFFFFFFFF);
@@ -9174,56 +9043,22 @@ public final class ModuleSettingsActivity extends Activity {
         return night ? DARK_TEXT_3 : LIGHT_TEXT_3;
     }
 
-    // ==================================================================
-    // 更新检查
-    // ==================================================================
-
-    private UpdateChecker.Handle mUpdateCheckHandle;
-
-    private void maybeAutoCheckUpdate() {
-        if (prefs().getBoolean(KEY_AUTO_UPDATE, true)) {
-            runUpdateCheck(false);
-        }
-    }
-
-    private void runUpdateCheck(final boolean manual) {
-        if (manual) {
-            Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show();
-        }
-        mUpdateCheckHandle = UpdateChecker.check(this, (remoteVersion, failed) -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
-            }
-            if (failed) {
-                if (manual) {
-                    Toast.makeText(this, R.string.update_failed, Toast.LENGTH_LONG).show();
-                }
-                return;
-            }
-            if (remoteVersion != null
-                    && UpdateChecker.compareVersions(remoteVersion,
-                    BuildConfig.VERSION_NAME) > 0) {
-                showUpdateDialog(remoteVersion);
-            } else if (manual) {
-                Toast.makeText(this, R.string.update_latest, Toast.LENGTH_SHORT).show();
-            }
-        });
-    }
-
-    private void showUpdateDialog(String remoteVersion) {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.update_dialog_title)
-                .setMessage(getString(R.string.update_dialog_msg,
-                        remoteVersion, BuildConfig.VERSION_NAME))
-                .setPositiveButton(R.string.update_go, (d, w) -> openUrl(RELEASES_URL))
-                .setNegativeButton(R.string.update_later, null)
-                .show();
-    }
-
     private void showLicensesDialog() {
+        StringBuilder license = new StringBuilder(getString(R.string.licenses_text));
+        try (var input = getAssets().open("LICENSE.txt");
+             var reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                     input, java.nio.charset.StandardCharsets.UTF_8))) {
+            license.append("\n\n");
+            String line;
+            while ((line = reader.readLine()) != null) {
+                license.append(line).append('\n');
+            }
+        } catch (java.io.IOException ignored) {
+            // The attribution summary is still available.
+        }
         new AlertDialog.Builder(this)
                 .setTitle(R.string.settings_about_licenses)
-                .setMessage(R.string.licenses_text)
+                .setMessage(license)
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
     }
@@ -9261,7 +9096,7 @@ public final class ModuleSettingsActivity extends Activity {
                 .setTitle(R.string.settings_api102_notice_title)
                 .setMessage(R.string.settings_api102_notice_msg)
                 .setPositiveButton(R.string.settings_api102_notice_open,
-                        (d, w) -> openUrl(REPO_URL + "/releases"))
+                        (d, w) -> openUrl(RELEASES_URL))
                 .setNegativeButton(R.string.update_later, null)
                 .show();
     }
@@ -9374,65 +9209,11 @@ public final class ModuleSettingsActivity extends Activity {
     private void applyLightConfig(final String key, final Integer value, final Intent broadcast,
                                   final java.util.function.Consumer<Boolean> onResult) {
         final int seq = mWriteSeq.incrementAndGet();
-        final java.util.function.Consumer<Boolean> guarded = ok -> {
+        SecureSettingWriter.write(this, key, value == null ? null : value.toString(), broadcast, ok -> {
             if (mWriteSeq.get() == seq) {
                 onResult.accept(ok);
             }
-        };
-        try {
-            if (value == null) {
-                Settings.Secure.putString(getContentResolver(), key, null);
-            } else {
-                Settings.Secure.putString(getContentResolver(), key, String.valueOf(value));
-            }
-            guarded.accept(true);
-            // 双保险：直写成功也广播一次，让 SystemUI 立即重读缓存生效。
-            try {
-                broadcast.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
-                sendBroadcast(broadcast);
-            } catch (Throwable ignored2) {
-                // 广播失败不影响直写结果
-            }
-            return;
-        } catch (SecurityException ignored) {
-            // 无 WRITE_SECURE_SETTINGS：走广播路径（SystemUI 代写）
-        } catch (Throwable ignored) {
-            // 其他写失败同样回落广播
-        }
-        try {
-            broadcast.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
-            sendBroadcast(broadcast);
-        } catch (Throwable t) {
-            guarded.accept(false);
-            return;
-        }
-        verifyLightWrite(key, value, 0, guarded);
-    }
-
-    /** 轮询确认「_light 副键」是否已被 SystemUI 代写成功（null = 期望键不存在）。 */
-    private void verifyLightWrite(final String key, final Integer value, final int attempt,
-                                  final java.util.function.Consumer<Boolean> onResult) {
-        if (isFinishing() || isDestroyed()) {
-            return;
-        }
-        String actual = null;
-        try {
-            actual = Settings.Secure.getString(getContentResolver(), key);
-        } catch (Throwable ignored) {
-            // 读取失败按未生效处理
-        }
-        boolean match = value == null ? actual == null
-                : actual != null && actual.equals(String.valueOf(value));
-        if (match) {
-            onResult.accept(true);
-            return;
-        }
-        if (attempt >= 8) {
-            onResult.accept(false);
-            return;
-        }
-        new Handler(Looper.getMainLooper()).postDelayed(
-                () -> verifyLightWrite(key, value, attempt + 1, onResult), 250);
+        });
     }
 
     private void toastWriteFailed() {

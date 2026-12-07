@@ -10,9 +10,7 @@ Hard gates (exit non-zero on any failure):
   4. Every file defines the SAME set of keys as the reference (values-ar).
   5. Every string referenced from code (R.string.*, excluding android.R.string)
      or XML (@string/* in layouts / manifest) is defined in base values.
-  6. README table row counts match across README.md and all docs/README_*.md files,
-     read directly from the Markdown (not generator scripts). Root README has the
-     full Chinese feature table; localized files have the shared translated table.
+  6. The 21 localized guides in docs/ have matching feature-table row counts.
 """
 import os
 import re
@@ -129,9 +127,9 @@ def read_first_table_rows(lines):
 
 def check_readme_rows():
     counts = {}
-    paths = [os.path.join(ROOT, 'README.md')] + sorted(glob.glob(os.path.join(ROOT, 'docs', 'README_*.md')))
+    paths = sorted(glob.glob(os.path.join(ROOT, 'docs', 'README_*.md')))
     if len(paths) != 21:
-        print('ERROR: expected README.md plus 20 docs/README_*.md files, found %d' % len(paths))
+        print('ERROR: expected 21 docs/README_*.md files, found %d' % len(paths))
         return False
     for p in paths:
         txt = open(p, encoding='utf-8').read()
@@ -141,19 +139,11 @@ def check_readme_rows():
             print('ERROR: cannot find feature table rows in %s' % name)
             return False
         counts[name] = rows
-    print('README first-table row counts: %s' % counts)
-    localized = {name: n for name, n in counts.items() if name.startswith('docs/')}
-    localized_vals = set(localized.values())
-    if len(localized_vals) != 1:
-        print('ERROR: localized README feature-row counts differ: %s' % localized)
+    row_counts = set(counts.values())
+    if len(row_counts) != 1:
+        print('ERROR: localized README feature-row counts differ: %s' % counts)
         return False
-    root_rows = counts.get('README.md')
-    if root_rows is not None and root_rows < list(localized_vals)[0]:
-        print('ERROR: root README feature table has fewer rows than localized READMEs: %d < %d'
-              % (root_rows, list(localized_vals)[0]))
-        return False
-    print('localized README feature rows per file: %d (x%d); root rows: %s'
-          % (list(localized_vals)[0], len(localized), root_rows))
+    print('localized README feature rows per file: %d (x%d)' % (row_counts.pop(), len(counts)))
     return True
 
 

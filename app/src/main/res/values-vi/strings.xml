@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="module_name">Hiển thị giây</string>
+    <string name="module_name">Hiển thị giây-Fork</string>
     <string name="module_description">Hiển thị giây trên thời gian thanh trạng thái. Nhấn vào thời gian để bật/tắt giây; chữ số hàng chục của giờ được tô màu đỏ.</string>
 
-    <string name="settings_title">Hiển thị giây</string>
+    <string name="settings_title">Hiển thị giây-Fork</string>
     <string name="settings_status_title">Trạng thái hiện tại</string>
     <string name="settings_enabled">Giây: Bật</string>
     <string name="settings_disabled">Giây: Tắt</string>
@@ -13,23 +13,13 @@
     <string name="settings_hint">Lưu ý: cài đặt áp dụng ngay. Nếu không có tác dụng, hãy khởi động lại SystemUI hoặc thiết bị. Nếu chạm bị xung đột với việc kéo thanh thông báo, hãy dùng nhấn đúp.</string>
     <string name="settings_refresh">Làm mới trạng thái</string>
     <string name="settings_section_general">Chung</string>
-    <string name="settings_update_auto">Tự động kiểm tra cập nhật</string>
-    <string name="settings_update_auto_sum">Tự kiểm tra phiên bản mới khi mở ứng dụng</string>
-    <string name="settings_update_check">Kiểm tra cập nhật</string>
     <string name="settings_update_open">Tải bản cập nhật</string>
-    <string name="settings_update_open_sum">Tải phiên bản mới nhất từ GitHub</string>
     <string name="settings_section_about">Giới thiệu về mô-đun</string>
     <string name="settings_about_version">Phiên bản: %1$s (%2$d)</string>
     <string name="settings_about_github">GitHub</string>
     <string name="settings_about_github_sum">Xem mã nguồn trên GitHub</string>
     <string name="settings_about_licenses">Giấy phép nguồn mở</string>
     <string name="settings_about_licenses_sum">Các thư viện nguồn mở bên thứ ba đã dùng</string>
-    <string name="update_checking">Đang kiểm tra cập nhật…</string>
-    <string name="update_latest">Bạn đang dùng bản mới nhất</string>
-    <string name="update_failed">Kiểm tra cập nhật thất bại. Hãy kiểm tra mạng và thử lại</string>
-    <string name="update_dialog_title">Có phiên bản mới</string>
-    <string name="update_dialog_msg">Đã tìm thấy phiên bản mới %1$s (hiện tại: %2$s). Mở trang cập nhật?</string>
-    <string name="update_go">Cập nhật</string>
     <string name="update_later">Để sau</string>
     <string name="licenses_text">Xposed API (de.robv.android.xposed:api:82): Apache License 2.0
 Mã nguồn của mô-đun này: MIT © kelebao</string>
@@ -47,7 +37,7 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_sync_requested">Đã bật tự động chỉnh giờ, hệ thống sẽ đồng bộ ngay</string>
     <string name="settings_preview_hint">Gợi ý: nhấn vào thời gian thanh trạng thái (góc trên bên trái) để hiển thị/ẩn giây</string>
     <string name="tile_label">Hiện giây</string>
-    <string name="launcher_label">Đồng hồ</string>
+    <string name="launcher_label">Đồng hồ-Fork</string>
     <string name="settings_about_guide">Hướng dẫn sử dụng</string>
     <string name="settings_about_guide_sum">Cách dùng và FAQ</string>
     <string name="settings_about_author">Author: 阿不1299</string>
@@ -168,7 +158,7 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_advanced_grad_title">Gradient — Nâng cao</string>
     <string name="settings_advanced_grad_sum">Điểm cuối, hướng và màu chế độ sáng</string>
     <string name="settings_advanced_sum">My presets · light &amp; dark presets · gradient light colors</string>
-    <string name="settings_adaptive_help">Colors follow the system dark / light theme. The Dark tab edits the colors used in dark mode, and the Light tab edits the ones used in light mode. Light-tab colors you leave unset simply fall back to the Dark-tab ones.</string>
+    <string name="settings_adaptive_help">When enabled, clock colors follow the current status bar background. Edit Dark and Light separately. An unset Light color inherits its Dark color. Turn the switch off to use one fixed palette. Digits set to Follow system always use the native clock color.</string>
     <string name="settings_palette_title">Color picker</string>
     <string name="settings_preset_title">My presets</string>
     <string name="settings_preset_group_dark">Dark presets</string>
@@ -259,4 +249,42 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_hide_module_icon">Hide module app icon</string>
     <string name="settings_hide_module_icon_sum">Hide the desktop icon; the LSPosed module keeps working</string>
     <string name="settings_hide_module_icon_failed">Unable to change the desktop icon state</string>
+    <string name="settings_scope_restart">Restart scope (SystemUI)</string>
+    <string name="settings_scope_restarting">Restarting SystemUI…</string>
+    <string name="settings_scope_restarted">SystemUI restarted and the module reloaded.</string>
+    <string name="settings_scope_restart_unconfirmed">Could not confirm the restart. Check the module status in LSPosed.</string>
+    <string name="settings_scope_restart_sent">Sent the SystemUI restart command.</string>
+    <string name="settings_scope_restart_root_unavailable">Could not restart SystemUI. Check root access for ClockSeconds.</string>
+    <string name="settings_activation_checking">Checking module status…</string>
+    <string name="settings_activation_retrying">Checking again (%1$d/%2$d)…</string>
+    <string name="settings_activation_recheck">Check again</string>
+    <string name="settings_activation_loaded">Module active</string>
+    <string name="settings_activation_other">Another build is still loaded in SystemUI.</string>
+    <string name="settings_activation_other_hint">After switching builds, restart SystemUI. Keep only the build you use installed.</string>
+    <string name="settings_activation_no_reply">The module loaded during this boot, but SystemUI did not respond. Check again or restart SystemUI.</string>
+    <string name="settings_activation_stale">An older module build is running. Installed version: %1$s. Restart SystemUI, then check again.</string>
+    <string name="settings_activation_inactive">Module inactive. In LSPosed, enable this module and select SystemUI as its scope. Check root access and whether LSPosed is in safe mode.</string>
+    <string name="settings_about_fork_author">Fork author</string>
+    <string name="settings_about_upstream_version">Based on original version</string>
+    <string name="settings_battery_color">Battery colors</string>
+    <string name="settings_battery_color_summary">Choose how the status bar battery is colored</string>
+    <string name="settings_battery_color_native">System colors</string>
+    <string name="settings_battery_color_thresholds">Custom colors by battery level</string>
+    <string name="settings_battery_color_gradient">Follow status bar gradient</string>
+    <string name="settings_battery_color_low_limit">Low range upper limit (%)</string>
+    <string name="settings_battery_color_medium_limit">Medium range upper limit (%)</string>
+    <string name="settings_battery_color_low">Low battery color</string>
+    <string name="settings_battery_color_medium">Medium battery color</string>
+    <string name="settings_battery_color_high">High battery color</string>
+    <string name="settings_battery_color_invalid_limits">Enter whole numbers with 0 ≤ low &lt; medium &lt; 100.</string>
+    <string name="settings_notification_color">Notification bar colors</string>
+    <string name="settings_notification_color_summary">Preview and adjust the shade clock and system icons</string>
+    <string name="settings_battery_adaptive">Automatically switch light and dark palettes</string>
+    <string name="settings_color_preview">Color preview</string>
+    <string name="settings_battery_preview_level">Preview battery percentage</string>
+    <string name="settings_battery_invalid_hex">Enter a six-digit hex color.</string>
+    <string name="settings_notification_clock">Apply clock colors to the shade clock</string>
+    <string name="settings_notification_icons">Apply clock colors to system icons</string>
+    <string name="settings_notification_shared_palette">Shared clock palette</string>
+    <string name="settings_notification_shared_palette_desc">Edit per-digit colors and gradients in the clock color settings.</string>
 </resources>

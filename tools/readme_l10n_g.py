@@ -62,7 +62,7 @@ TEXTS = {
         'cap_grad': 'Градиент: от начального к конечному, 6 наборов или свои концы',
         'h_install': 'Установка',
         'install': [
-            'Скачайте APK со страницы [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'Скачайте APK со страницы [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'Включите модуль в **LSPosed** и задайте область **Системный интерфейс** (`com.android.systemui`)',
             'Перезапустите процесс SystemUI или устройство',
             'Экран настроек открывается из **менеджера LSPosed** (значок в лончере не создаётся)',
@@ -148,7 +148,7 @@ TEXTS = {
                   'класс или имя ресурса с правилами определения.'),
         ],
         'h_feedback': 'Обратная связь',
-        'feedback': 'Вопросы и предложения — в [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).',
+        'feedback': 'Вопросы и предложения — в [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).',
         'h_license': 'License',
     },
 }

@@ -61,7 +61,7 @@ TEXTS = {
         'cap_grad': 'Verlauf: von Start- zu Endfarbe, 6 Sätze oder freie Enden',
         'h_install': 'Installation',
         'install': [
-            'APK von der Seite [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest) laden',
+            'APK von der Seite [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest) laden',
             'Modul in **LSPosed** aktivieren und den Bereich **System UI** (`com.android.systemui`) wählen',
             'SystemUI-Prozess oder Gerät neu starten',
             'Die Einstellungen öffnen sich über den **LSPosed-Manager** (kein App-Symbol im Launcher)',
@@ -148,7 +148,7 @@ TEXTS = {
                   'nach; hilft das nicht, im Debug-Log nach `color-guard stopped` / `span-theft` suchen.'),
         ],
         'h_feedback': 'Rückmeldung',
-        'feedback': 'Fragen und Vorschläge über [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).',
+        'feedback': 'Fragen und Vorschläge über [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).',
         'h_license': 'License',
     },
 }

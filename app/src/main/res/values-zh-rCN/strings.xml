@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="module_name">时间显秒</string>
+    <string name="module_name">时间显秒-Fork</string>
     <string name="module_description">在状态栏时间显示秒，点击时间可切换显秒开关，并把小时十位数标红。</string>
 
-    <string name="settings_title">时间显秒</string>
+    <string name="settings_title">时间显秒-Fork</string>
     <string name="settings_status_title">当前状态</string>
     <string name="settings_enabled">显秒：已开启</string>
     <string name="settings_disabled">显秒：已关闭</string>
@@ -13,23 +13,13 @@
     <string name="settings_hint">提示：设置立即生效；若未生效可重启 SystemUI 或重启设备。若单击与下拉通知栏冲突，请改用双击手势。</string>
     <string name="settings_refresh">刷新状态</string>
     <string name="settings_section_general">常规</string>
-    <string name="settings_update_auto">自动检查更新</string>
-    <string name="settings_update_auto_sum">应用启动时自动检测新版本</string>
-    <string name="settings_update_check">检查更新</string>
     <string name="settings_update_open">获取更新</string>
-    <string name="settings_update_open_sum">从 GitHub 获取最新版本</string>
     <string name="settings_section_about">关于模块</string>
     <string name="settings_about_version">版本：%1$s（%2$d）</string>
     <string name="settings_about_github">GitHub</string>
     <string name="settings_about_github_sum">在 GitHub 上查看源码</string>
     <string name="settings_about_licenses">开放源代码</string>
     <string name="settings_about_licenses_sum">查看使用的第三方开源库</string>
-    <string name="update_checking">正在检查更新…</string>
-    <string name="update_latest">已是最新版本</string>
-    <string name="update_failed">检查更新失败，请检查网络或稍后重试</string>
-    <string name="update_dialog_title">发现新版本</string>
-    <string name="update_dialog_msg">发现新版本 %1$s（当前 %2$s），是否前往更新页面？</string>
-    <string name="update_go">前往更新</string>
     <string name="update_later">稍后再说</string>
     <string name="licenses_text">Xposed API（de.robv.android.xposed:api:82）：Apache License 2.0
 本模块源码：MIT © kelebao</string>
@@ -48,10 +38,10 @@
     <string name="settings_preview_hint">提示：点击状态栏(左上角)时间即可显示或关闭秒数</string>
     <string name="tile_label">时间显秒</string>
     <!-- 桌面图标显示名：刻意统一为 TIME（品牌标识，不随语言变化） -->
-    <string name="launcher_label">时间</string>
+    <string name="launcher_label">时间-Fork</string>
     <string name="settings_about_guide">操作说明</string>
     <string name="settings_about_guide_sum">查看使用方法与常见问题</string>
-    <string name="settings_about_author">作者：阿不1299</string>
+    <string name="settings_about_author">原版作者：kelebao（阿不1299）</string>
     <string name="settings_about_author_sum">酷安主页 · @阿不1299</string>
     <string name="settings_intro_title">欢迎使用时间显秒</string>
     <string name="settings_intro_msg">感谢安装「时间显秒」模块！\n\n1. 启用模块：在 LSPosed 中勾选本模块并勾选「系统界面(SystemUI)」，重启系统界面后生效。\n2. 显示/隐藏秒数：轻点状态栏左上角的时间即可切换；若与下拉通知栏冲突，可在「切换显示秒数手势」中改为双击。\n3. 小时颜色：可把小时十位数字标为你喜欢的颜色，关闭后恢复系统默认。\n4. 网络时间浮窗：长按状态栏时间弹出，显示网络时间。\n5. 设置即时生效；如未生效，可重启 SystemUI 或设备。</string>
@@ -75,10 +65,10 @@
     <string name="settings_digit_sum">时分秒分别取色，点预览里的数字即可选中</string>
     <string name="settings_digit_preset">预设</string>
     <string name="settings_digit_palette">调色盘</string>
-    <string name="settings_adaptive_color">系统模式自适应</string>
+    <string name="settings_adaptive_color">状态栏明暗自适应</string>
     <string name="settings_adaptive_color_sum">颜色跟随系统深色 / 浅色模式自动切换</string>
-    <string name="settings_tab_dark">深色模式</string>
-    <string name="settings_tab_light">浅色模式</string>
+    <string name="settings_tab_dark">深色背景</string>
+    <string name="settings_tab_light">浅色背景</string>
     <string name="settings_digit_follow">跟随系统</string>
 
     <string name="settings_digit_hex">色号</string>
@@ -169,7 +159,7 @@
     <string name="settings_advanced_grad_title">渐变配色 — 高级</string>
     <string name="settings_advanced_grad_sum">端点、方向与浅色配色</string>
     <string name="settings_advanced_sum">我的预设 · 明暗两套预设 · 渐变浅色配色</string>
-    <string name="settings_adaptive_help">开启后颜色跟随系统深色/浅色模式自动切换：深色模式和浅色模式各有一套颜色，点下方「深色 / 浅色」页签分别取色。未单独设置浅色时沿用深色。</string>
+    <string name="settings_adaptive_help">开启后，时钟颜色会随当前状态栏背景明暗切换。可分别设定深色和浅色背景的配色，未设置的浅色配色沿用深色。关闭时使用固定配色。设为「跟随系统」的数字始终使用系统原生时钟颜色。</string>
     <string name="settings_palette_title">调色盘</string>
     <string name="settings_preset_title">我的预设</string>
     <string name="settings_preset_group_dark">深色预设</string>
@@ -260,4 +250,42 @@
     <string name="settings_hide_module_icon">隐藏模块 App 图标</string>
     <string name="settings_hide_module_icon_sum">隐藏桌面入口，不影响 LSPosed 模块功能</string>
     <string name="settings_hide_module_icon_failed">无法修改桌面图标显示状态</string>
+    <string name="settings_scope_restart">重启作用域（SystemUI）</string>
+    <string name="settings_scope_restarting">正在重启系统界面…</string>
+    <string name="settings_scope_restarted">系统界面已重启，模块已重新加载。</string>
+    <string name="settings_scope_restart_unconfirmed">尚未确认重启。请在 LSPosed 中检查模块状态。</string>
+    <string name="settings_scope_restart_sent">已发出系统界面重启指令。</string>
+    <string name="settings_scope_restart_root_unavailable">无法重启系统界面。请确认时间显秒已获得 Root 权限。</string>
+    <string name="settings_activation_checking">正在检查模块状态…</string>
+    <string name="settings_activation_retrying">正在重新检查（%1$d/%2$d）…</string>
+    <string name="settings_activation_recheck">重新检查</string>
+    <string name="settings_activation_loaded">模块已激活</string>
+    <string name="settings_activation_other">系统界面仍加载了另一个版本。</string>
+    <string name="settings_activation_other_hint">切换版本后请重启系统界面。设备上请只保留正在使用的版本。</string>
+    <string name="settings_activation_no_reply">本次开机已加载模块，但系统界面没有响应。请重新检查或重启系统界面。</string>
+    <string name="settings_activation_stale">系统界面仍在运行旧版模块。当前安装的版本为 %1$s。请重启系统界面，再重新检查。</string>
+    <string name="settings_activation_inactive">模块未激活。请在 LSPosed 中启用此模块并勾选「系统界面」作用域，同时确认 Root 权限和 LSPosed 安全模式状态。</string>
+    <string name="settings_about_fork_author">Fork 版作者</string>
+    <string name="settings_about_upstream_version">基于原版</string>
+    <string name="settings_battery_color">电量颜色</string>
+    <string name="settings_battery_color_summary">选择状态栏的电量配色方式</string>
+    <string name="settings_battery_color_native">系统原色</string>
+    <string name="settings_battery_color_thresholds">按电量阈值自定义配色</string>
+    <string name="settings_battery_color_gradient">跟随状态栏渐变</string>
+    <string name="settings_battery_color_low_limit">低电量上限（%）</string>
+    <string name="settings_battery_color_medium_limit">中电量上限（%）</string>
+    <string name="settings_battery_color_low">低电量颜色</string>
+    <string name="settings_battery_color_medium">中电量颜色</string>
+    <string name="settings_battery_color_high">高电量颜色</string>
+    <string name="settings_battery_color_invalid_limits">请输入整数，且 0 ≤ 低电量 &lt; 中电量 &lt; 100。</string>
+    <string name="settings_notification_color">通知栏颜色</string>
+    <string name="settings_notification_color_summary">预览并调整通知栏时钟与系统图标</string>
+    <string name="settings_battery_adaptive">自动切换深浅配色</string>
+    <string name="settings_color_preview">配色预览</string>
+    <string name="settings_battery_preview_level">预览电量百分比</string>
+    <string name="settings_battery_invalid_hex">请输入六位十六进制色值。</string>
+    <string name="settings_notification_clock">下拉面板时钟跟随时间配色</string>
+    <string name="settings_notification_icons">系统图标跟随时间配色</string>
+    <string name="settings_notification_shared_palette">共用时间配色</string>
+    <string name="settings_notification_shared_palette_desc">在时间颜色设置中调整逐位配色与渐变。</string>
 </resources>

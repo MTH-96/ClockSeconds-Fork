@@ -78,7 +78,7 @@ if [[ ! -x "$APKSIGNER" ]]; then
   fi
 fi
 
-EXPECTED_FINGERPRINT="${RELEASE_EXPECTED_FINGERPRINT:-2850e82a5c4e001eb19e1d4d340bfaca049ebea1abc4f1940c02c8065137b82e}"
+EXPECTED_FINGERPRINT="${RELEASE_EXPECTED_FINGERPRINT:-a3725eddaef0c360134548a8e8afb442c70db5f6ddfe5aab44bf09c1b3b23f22}"
 EXPECTED_FINGERPRINT_COMPACT="$(printf '%s' "$EXPECTED_FINGERPRINT" | tr -d '[:space:]:' | tr 'A-Z' 'a-z')"
 
 echo "[gate] expected versionCode=$EXPECTED_VC versionName=$EXPECTED_VN"

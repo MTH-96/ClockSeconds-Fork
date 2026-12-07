@@ -1,21 +1,22 @@
 <div align="center">
 
-[简体中文](../README.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · **Français** · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
+[简体中文](README_zh-CN.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · **Français** · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
 
 </div>
 
 <div align="center">
 
-# Secondes dans la barre d'état (Show Seconds in Time)
+# Secondes dans la barre d'état (Show Seconds in Time)-Fork
+
+[Fork](https://github.com/MTH-96/ClockSeconds-Fork) v1.1 by **MTH-96**, based on [ClockSeconds v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36) by **kelebao (阿不1299)**.
 
 Affiche les **secondes** dans l'horloge de la barre d'état, bascule au toucher. On peut donner **une couleur à chaque chiffre** ou appliquer un **dégradé** sur toute la chaîne.<br>**Appui long** : fenêtre translucide affichant l'**heure réseau** (déplacement, taille, dégradé) ; les **tâches personnelles** activent les secondes à l'heure voulue.<br>Le chemin principal n'utilise que des API publiques d'AOSP (les classes privées OPPO / OnePlus / realme sont optionnelles et ignorées si absentes). Testé sur ColorOS 15 / 16.
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-v1.1-blue.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
-[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
+[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
-[![stars](https://img.shields.io/github/stars/kelebao/ClockSeconds.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/stargazers)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/blob/main/LICENSE)
 
 </div>
 
@@ -61,7 +62,7 @@ Dégradé : du début à la fin, 20 jeux ou extrémités personnalisées
 
 ## Installation
 
-1. Téléchargez l'APK depuis [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)
+1. Téléchargez l'APK depuis [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 2. Activez le module dans **LSPosed** et cochez la portée **Interface système** (`com.android.systemui`)
 3. Redémarrez le processus SystemUI ou l'appareil
 4. L'écran de réglages s'ouvre depuis le **gestionnaire LSPosed** (pas d'icône dans le lanceur)
@@ -165,8 +166,8 @@ Regardez logcat :
 
 ## Retours
 
-Questions et suggestions via [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).
+Questions et suggestions via [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).
 
 ## License
 
-[MIT](LICENSE) © kelebao
+[MIT](../LICENSE) © kelebao

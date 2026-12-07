@@ -59,7 +59,7 @@ TEXTS = {
         'cap_grad': 'Dải màu: từ màu đầu đến màu cuối, 6 bộ sẵn hoặc tự chọn',
         'h_install': 'Cài đặt',
         'install': [
-            'Tải APK mới nhất từ [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'Tải APK mới nhất từ [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'Bật module trong **LSPosed** và chọn phạm vi **Giao diện hệ thống** (`com.android.systemui`)',
             'Khởi động lại tiến trình SystemUI hoặc khởi động lại máy',
             'Mở trang cài đặt từ **trình quản lý LSPosed** (không tạo biểu tượng ở màn hình chính)',
@@ -146,7 +146,7 @@ TEXTS = {
                   'lớp hoặc tên tài nguyên đồng hồ có khớp quy tắc nhận diện không.'),
         ],
         'h_feedback': 'Phản hồi',
-        'feedback': 'Câu hỏi, góp ý: mở [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).',
+        'feedback': 'Câu hỏi, góp ý: mở [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).',
         'h_license': 'License',
     },
 }

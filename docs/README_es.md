@@ -1,21 +1,22 @@
 <div align="center">
 
-[简体中文](../README.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · **Español** · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
+[简体中文](README_zh-CN.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · **Español** · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
 
 </div>
 
 <div align="center">
 
-# Segundos en la barra de estado (Show Seconds in Time)
+# Segundos en la barra de estado (Show Seconds in Time)-Fork
+
+[Fork](https://github.com/MTH-96/ClockSeconds-Fork) v1.1 by **MTH-96**, based on [ClockSeconds v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36) by **kelebao (阿不1299)**.
 
 Muestra los **segundos** en el reloj de la barra de estado, se alterna con un toque. Puedes dar **un color a cada dígito** o aplicar un **degradado** a toda la cadena.<br>**Mantén pulsado** para abrir una ventana translúcida con la **hora de red** (arrastrar, tamaño, degradado); las **tareas propias** activan los segundos a la hora indicada.<br>El camino principal solo usa API públicas de AOSP (las clases privadas de OPPO / OnePlus / realme son opcionales y se omiten si no existen). Probado en ColorOS 15 / 16.
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-v1.1-blue.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
-[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
+[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
-[![stars](https://img.shields.io/github/stars/kelebao/ClockSeconds.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/stargazers)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/blob/main/LICENSE)
 
 </div>
 
@@ -61,7 +62,7 @@ Degradado: de color inicial a final, 20 juegos o extremos propios
 
 ## Instalación
 
-1. Descarga el APK desde [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)
+1. Descarga el APK desde [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 2. Activa el módulo en **LSPosed** y marca el ámbito **Interfaz del sistema** (`com.android.systemui`)
 3. Reinicia el proceso de SystemUI o el dispositivo
 4. Los ajustes se abren desde el **gestor de LSPosed** (no se crea icono en el lanzador)
@@ -165,8 +166,8 @@ Mira logcat:
 
 ## Sugerencias
 
-Dudas y propuestas en [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).
+Dudas y propuestas en [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).
 
 ## License
 
-[MIT](LICENSE) © kelebao
+[MIT](../LICENSE) © kelebao

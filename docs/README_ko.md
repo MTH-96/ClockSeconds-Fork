@@ -1,21 +1,22 @@
 <div align="center">
 
-[简体中文](../README.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · **한국어** · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
+[简体中文](README_zh-CN.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · **한국어** · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
 
 </div>
 
 <div align="center">
 
-# 시간에 초 표시(Show Seconds in Time)
+# 시간에 초 표시(Show Seconds in Time)-Fork
+
+[Fork](https://github.com/MTH-96/ClockSeconds-Fork) v1.1 by **MTH-96**, based on [ClockSeconds v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36) by **kelebao (阿不1299)**.
 
 상태 표시줄 시간에 **초**를 표시하고 탭으로 전환합니다. **자리마다 색**을 지정하거나 문자열 전체에 **그라데이션**을 넣을 수 있습니다.<br>**길게 누르면** **네트워크 시간**을 보여 주는 반투명 창(드래그·크기 조절·그라데이션 지원)이 열리고, **사용자 지정 작업**으로 정시에 초를 자동으로 켤 수 있습니다.<br>핵심 경로는 AOSP 공개 API만 사용합니다(OPPO / OnePlus / realme 비공개 클래스는 선택 사항이며 없으면 건너뜀). ColorOS 15 / 16 실기기 검증 완료.
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-v1.1-blue.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
-[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
+[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
-[![stars](https://img.shields.io/github/stars/kelebao/ClockSeconds.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/stargazers)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/blob/main/LICENSE)
 
 </div>
 
@@ -61,7 +62,7 @@
 
 ## 설치
 
-1. [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)에서 최신 APK 다운로드
+1. [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)에서 최신 APK 다운로드
 2. **LSPosed**에서 모듈을 활성화하고 범위를 **시스템 UI**(`com.android.systemui`)로 지정
 3. SystemUI 프로세스를 재시작하거나 기기를 재부팅
 4. 설정 화면은 **LSPosed 매니저**에서 엽니다(런처 아이콘은 생성되지 않음)
@@ -169,8 +170,8 @@ logcat 확인:
 
 ## 피드백
 
-질문이나 제안은 [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues)에 남겨 주세요.
+질문이나 제안은 [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues)에 남겨 주세요.
 
 ## License
 
-[MIT](LICENSE) © kelebao
+[MIT](../LICENSE) © kelebao

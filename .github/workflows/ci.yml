@@ -42,18 +42,18 @@ jobs:
       - name: Grant execute permission for scripts
         run: chmod +x ./gradlew tools/verify_four_packages.sh
 
-      - name: Four-package gate
+      - name: Four-package gate with an ephemeral CI key
         env:
-          RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/coloros-clock-release.jks
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/clockseconds-ci.p12
+          RELEASE_KEY_ALIAS: clockseconds-ci
         run: |
           set -euo pipefail
-          test -n "$RELEASE_KEYSTORE_BASE64" || { echo "::error::Missing RELEASE_KEYSTORE_BASE64"; exit 1; }
-          test -n "$RELEASE_STORE_PASSWORD" || { echo "::error::Missing RELEASE_STORE_PASSWORD"; exit 1; }
-          test -n "$RELEASE_KEY_ALIAS" || { echo "::error::Missing RELEASE_KEY_ALIAS"; exit 1; }
-          test -n "$RELEASE_KEY_PASSWORD" || { echo "::error::Missing RELEASE_KEY_PASSWORD"; exit 1; }
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RELEASE_KEYSTORE_FILE"
+          export RELEASE_STORE_PASSWORD="$(openssl rand -hex 24)"
+          export RELEASE_KEY_PASSWORD="$RELEASE_STORE_PASSWORD"
+          keytool -genkeypair -keystore "$RELEASE_KEYSTORE_FILE" -storetype PKCS12 \
+            -storepass:env RELEASE_STORE_PASSWORD -alias "$RELEASE_KEY_ALIAS" \
+            -keyalg RSA -keysize 2048 -validity 7 -dname "CN=ClockSeconds CI"
+          RELEASE_EXPECTED_FINGERPRINT="$(keytool -exportcert -keystore "$RELEASE_KEYSTORE_FILE" \
+            -storepass:env RELEASE_STORE_PASSWORD -alias "$RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          export RELEASE_EXPECTED_FINGERPRINT
           bash tools/verify_four_packages.sh

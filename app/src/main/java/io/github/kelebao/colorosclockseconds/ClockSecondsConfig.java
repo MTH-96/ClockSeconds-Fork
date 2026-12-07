@@ -198,6 +198,9 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     /** vc401：设置页 → SystemUI 写入「状态栏图标跟随时间颜色」开关（{@link #EXTRA_ENABLED}）。 */
     public static final String ACTION_SET_STATUS_ICON_GRADIENT =
             "io.github.kelebao.colorosclockseconds.action.SET_STATUS_ICON_GRADIENT";
+    public static final String ACTION_SET_BATTERY_COLORS =
+            "io.github.kelebao.colorosclockseconds.action.SET_BATTERY_COLORS";
+    public static final String BATTERY_COLORS_KEY = "coloros_clock_seconds_battery_colors";
 
     /** vc448：设置页 → SystemUI 写入「状态栏时间加粗」开关（{@link #EXTRA_ENABLED}）。 */
     public static final String ACTION_SET_CLOCK_BOLD =
@@ -272,6 +275,8 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
             "io.github.kelebao.colorosclockseconds.action.PONG_MODULE";
     /** Secure 键：模块注入 SystemUI 时写入心跳（格式 `时间戳|versionName|versionCode`），供设置页兜底判定。 */
     public static final String MODULE_ACTIVE_KEY = "coloros_clock_seconds_active";
+    /** Timestamp from elapsedRealtime when the SystemUI settings receiver was installed. */
+    public static final String MODULE_LOAD_ELAPSED_KEY = "coloros_clock_seconds_load_elapsed";
     /** Secure key: legacy hook detected LSPosed/libxposed API level (>=102 means API 102 support; -1 = unknown). */
     public static final String LSPOSED_API_LEVEL_KEY = "coloros_clock_seconds_lsposed_api_level";
     /** String extra：PONG 回传的模块版本名。 */
@@ -682,21 +687,15 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     // 明暗自适应取色（issue #11）：浅色/暗色背景分别取色
     // ------------------------------------------------------------------
 
-    /** 明暗自适应总开关键（1 = 开启，0 = 关闭）。t4 起默认开启且开关已移除，键值仅作兼容保留。 */
+    /** 明暗自适应总开关键（1 = 自适应，0 = 固定配色）。 */
     public static final String ADAPTIVE_COLOR_KEY =
             "coloros_clock_seconds_adaptive_color";
 
     /** 浅色背景副键后缀：浅色背景（系统文字偏暗）时改用 digit_color_x_light。 */
     public static final String LIGHT_KEY_SUFFIX = "_light";
 
-    /**
-     * 系统模式自适应（t4）：默认开启；开关已移除，故常驻开启。
-     * 兼容旧数据：旧版显式写入的 0（关闭）不再生效，统一按开启处理，
-     * 否则会出现「高级页暗/浅页签恒可见、模块却仍按关闭渲染」的两套状态。
-     * 键值与 setAdaptiveColorEnabled 仅保留给旧广播 ACTION_SET_ADAPTIVE_COLOR 写入兼容。
-     */
     public static boolean isAdaptiveColorEnabled(ContentResolver resolver) {
-        return true;
+        return resolver == null || Settings.Secure.getInt(resolver, ADAPTIVE_COLOR_KEY, 1) == 1;
     }
 
     /** 写入明暗自适应总开关。 */
@@ -704,6 +703,23 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         if (resolver != null) {
             Settings.Secure.putInt(resolver, ADAPTIVE_COLOR_KEY, on ? 1 : 0);
         }
+    }
+
+    /** null 沿用常规配色；显式 FOLLOW 表示该位继续使用系统文字色。 */
+    public static int resolvePaletteColor(int normalColor, Integer lightColor, boolean useLight) {
+        return useLight && lightColor != null ? lightColor : normalColor;
+    }
+
+    /** 系统用深色文字表示时钟所在的状态栏区域是浅色背景。 */
+    public static boolean isLightStatusBarBackground(int systemTextColor) {
+        return relativeLuminance(systemTextColor) < 0.5f;
+    }
+
+    public static int renderDigitColor(int color, int systemTextColor, boolean adaptive) {
+        if (color == DIGIT_COLOR_FOLLOW) {
+            return systemTextColor;
+        }
+        return adaptive ? adaptColorForBackground(color, systemTextColor) : color;
     }
 
     /** 浅色背景副键：digit_color_x_light。 */
@@ -791,7 +807,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
      * 逐步靠近到达标。颜色会变，但保证在撞色页面上看得清——纯计算、零额外线程/唤醒。</p>
      */
     public static int adaptColorForBackground(int color, int systemTextColor) {
-        final boolean lightBackground = relativeLuminance(systemTextColor) < 0.5f;
+        final boolean lightBackground = isLightStatusBarBackground(systemTextColor);
         // 浅底≈纯白(1.0)、深底≈纯黑(0.0)
         return adaptColorAgainst(color, lightBackground ? 0xFFFFFFFF : 0xFF000000, 3.0f);
     }
@@ -1360,7 +1376,9 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
             return DIGIT_COLOR_FOLLOW;
         }
         if (Settings.Secure.getString(resolver, DIGIT_COLOR_KEYS[slot]) == null) {
-            return slot == 0 ? getHourColor(resolver) : DIGIT_COLOR_FOLLOW;
+            return slot == 0
+                    ? Settings.Secure.getInt(resolver, HOUR_COLOR_KEY, DIGIT_COLOR_FOLLOW)
+                    : DIGIT_COLOR_FOLLOW;
         }
         return Settings.Secure.getInt(resolver, DIGIT_COLOR_KEYS[slot], DIGIT_COLOR_FOLLOW);
     }

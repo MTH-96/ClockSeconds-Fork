@@ -1,199 +1,115 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""Create a GitHub Release from explicit, already-validated inputs.
-
-Usage:
-    python tools/create_release.py \
-        --tag <versionCode-versionName> \
-        --apk <signed-apk-path> \
-        --body <release-body-path> \
-        --confirm
-
-    python tools/create_release.py --tag ... --apk ... --body ... --dry-run
-
-Safety:
-  * No tag, APK, body or explicit --confirm/--dry-run means immediate exit.
-  * The tag must be exactly "<versionCode>-<versionName>" (for example 555-1.3.91-audit-fixes).
-  * The APK's android:versionCode/versionName must match the tag before any network call.
-  * APK must be signed and carry the expected production certificate fingerprint.
-  * Legacy tags and APK filenames are not special-cased; any mismatch with the
-    APK manifest is rejected.
-  * GITHUB_TOKEN is still required for real (non-dry-run) publishing.
-"""
+"""Validate APKs, upload them to a draft, then publish a verified release."""
 import argparse
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
-import sys
-import urllib.request
-from pathlib import Path
 
-REPO = os.environ.get("GITHUB_RELEASE_REPOSITORY", "Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds")
-API = f"https://api.github.com/repos/{REPO}"
-EXPECTED_SHA256 = os.environ.get("RELEASE_EXPECTED_SHA256", "")
+ROOT = Path(__file__).resolve().parents[1]
+REPO = "MTH-96/ClockSeconds-Fork"
 EXPECTED_FINGERPRINT = os.environ.get(
     "RELEASE_EXPECTED_FINGERPRINT",
-    "2850e82a5c4e001eb19e1d4d340bfaca049ebea1abc4f1940c02c8065137b82e",
-)
-TAG_RE = re.compile(r"^(?P<version_code>\d+)-(?P<version_name>[^+/\\\s][^+/\\]*)$")
+    "a3725eddaef0c360134548a8e8afb442c70db5f6ddfe5aab44bf09c1b3b23f22",
+).lower().replace(":", "")
+PACKAGES = {
+    "io.github.kelebao.colorosclockseconds": "",
+    "io.github.kelebao.colorosclockseconds.modern": "-api102",
+}
 
 
-def fail(message):
-    raise SystemExit(f"ERROR: {message}")
-
-
-def find_build_tools(android_home):
-    if not android_home:
-        fail("ANDROID_HOME/ANDROID_SDK_ROOT is required for APK verification")
-    root = Path(android_home) / "build-tools"
-    if not root.is_dir():
-        fail(f"Android build-tools directory not found: {root}")
-    candidates = sorted(
-        (p for p in root.iterdir() if (p / "aapt2").is_file() or (p / "aapt").is_file()),
-        key=lambda p: p.name,
-        reverse=True,
-    )
-    if not candidates:
-        fail(f"aapt/aapt2 not found under {root}")
-    tools = candidates[0]
-    aapt = tools / "aapt2"
-    if not aapt.is_file():
-        aapt = tools / "aapt"
-    apksigner = tools / "apksigner"
-    if not apksigner.is_file():
-        apksigner = tools / "apksigner.bat"
-    if not apksigner.is_file():
-        fail(f"apksigner not found under {tools}")
-    return str(aapt), str(apksigner)
-
-
-def run(cmd):
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        fail(f"command failed: {' '.join(map(str, cmd))}\n{result.stdout}{result.stderr}")
-    return result.stdout.strip()
-
-
-def apk_identity(apk, aapt):
-    if not apk.is_file():
-        fail(f"APK not found: {apk}")
-    if apk.stat().st_size == 0:
-        fail(f"APK is empty: {apk}")
-    lines = run([aapt, "dump", "badging", str(apk)]).splitlines()
-    values = {}
-    for line in lines:
-        m = re.search(r"versionCode='([^']+)'", line)
-        if m:
-            values["versionCode"] = m.group(1)
-            continue
-        m = re.search(r"versionName='([^']+)'", line)
-        if m:
-            values["versionName"] = m.group(1)
-            continue
-        m = re.search(r"package: name='([^']+)'", line)
-        if m:
-            values["package"] = m.group(1)
-    missing = {"versionCode", "versionName", "package"} - values.keys()
-    if missing:
-        fail(f"APK badging is missing {sorted(missing)}: {apk}")
-    return values
-
-
-def verify_signature(apk, apksigner):
-    output = run([apksigner, "verify", "--print-certs", str(apk)])
-    lowered = output.lower()
-    if "verified" not in lowered or "does not verify" in lowered or "verification failed" in lowered:
-        fail(f"APK signature verification failed: {apk}\n{output}")
-    if EXPECTED_FINGERPRINT:
-        normalized = re.sub(r"[^0-9a-f]", "", lowered)
-        expected = EXPECTED_FINGERPRINT.lower().replace(":", "").replace(" ", "")
-        if expected not in normalized:
-            fail(f"APK certificate fingerprint mismatch; expected {expected}: {apk}\n{output}")
-    return output
-
-
-def verify_inputs(tag, apk, body):
-    m = TAG_RE.match(tag)
-    if not m:
-        fail(f"tag must be <versionCode>-<versionName>: {tag}")
-    if not body.is_file():
-        fail(f"release body not found: {body}")
-    android_home = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
-    aapt, apksigner = find_build_tools(android_home)
-    identity = apk_identity(apk, aapt)
-    if identity["versionCode"] != m.group("version_code"):
-        fail(f"tag versionCode {m.group('version_code')} != APK versionCode {identity['versionCode']}")
-    if identity["versionName"] != m.group("version_name"):
-        fail(f"tag versionName {m.group('version_name')} != APK versionName {identity['versionName']}")
-    if EXPECTED_SHA256:
-        digest = hashlib.sha256(apk.read_bytes()).hexdigest().lower()
-        if digest != EXPECTED_SHA256.lower():
-            fail(f"APK SHA-256 mismatch: expected {EXPECTED_SHA256}, got {digest}")
-    certs = verify_signature(apk, apksigner)
-    return identity, certs
-
-
-def publish(tag, apk, body, identity):
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        fail("GITHUB_TOKEN missing")
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "clockseconds-release",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-    payload = {
-        "tag_name": tag,
-        "name": tag,
-        "body": body.read_text(encoding="utf-8"),
-        "prerelease": False,
-    }
-    req = urllib.request.Request(
-        f"{API}/releases",
-        data=json.dumps(payload).encode(),
-        headers=headers,
-        method="POST",
-    )
-    with urllib.request.urlopen(req) as resp:
-        release = json.loads(resp.read())
-    upload_url = release["upload_url"].split("{")[0]
-    asset_name = apk.name
-    with apk.open("rb") as source:
-        data = source.read()
-    upload = urllib.request.Request(
-        f"{upload_url}?name={asset_name}",
-        data=data,
-        headers={**headers, "Content-Type": "application/vnd.android.package-archive"},
-        method="POST",
-    )
-    with urllib.request.urlopen(upload) as resp:
-        asset = json.loads(resp.read())
-    print(f"RELEASE_ID {release['id']}")
-    print(f"ASSET {asset['name']} {asset['size']}")
-    print("DONE")
+def run(*cmd, allow_failure=False):
+    result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
+    if result.returncode and not allow_failure:
+        raise SystemExit(result.stderr.strip() or result.stdout.strip() or f"{cmd[0]} failed")
+    return None if result.returncode else result.stdout.strip()
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create a GitHub Release from explicit inputs")
-    parser.add_argument("--tag", required=True, help="versionCode-versionName, must match APK")
-    parser.add_argument("--apk", required=True, type=Path, help="signed APK to upload")
-    parser.add_argument("--body", required=True, type=Path, help="UTF-8 Markdown release body")
-    parser.add_argument("--confirm", action="store_true", help="actually publish (network call)")
-    parser.add_argument("--dry-run", action="store_true", help="validate inputs and stop before publishing")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tag", required=True)
+    parser.add_argument("--title")
+    parser.add_argument("--apk", action="append", type=Path, required=True)
+    parser.add_argument("--body", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--confirm", action="store_true")
+    mode.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    if args.confirm == args.dry_run:
-        fail("pass exactly one of --confirm or --dry-run")
-    identity, certs = verify_inputs(args.tag, args.apk, args.body)
-    print(f"APK package={identity['package']} versionCode={identity['versionCode']} versionName={identity['versionName']}")
-    print("APK signature verified")
-    print(certs)
+
+    gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+    version_code = re.search(r'versionCode\s*=\s*(\d+)', gradle)[1]
+    version = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)[1]
+    if args.tag != f"v{version}" or not args.body.is_file():
+        parser.error(f"Expected tag v{version} and a valid Markdown release body")
+    sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+    if not sdk:
+        parser.error("Set ANDROID_HOME to locate Android build tools")
+    tool_names = ("aapt2.exe", "apksigner.bat") if os.name == "nt" else ("aapt2", "apksigner")
+    tools = next((path for path in sorted((Path(sdk) / "build-tools").iterdir(), reverse=True)
+                  if all((path / tool).is_file() for tool in tool_names)), None)
+    if not tools:
+        parser.error("Could not locate aapt2 and apksigner")
+    aapt, apksigner = [str(tools / tool) for tool in tool_names]
+
+    packages = set()
+    digests = {}
+    for apk in args.apk:
+        if not apk.is_file() or apk.name in digests:
+            parser.error(f"Missing APK or duplicate filename: {apk}")
+        metadata = run(aapt, "dump", "badging", str(apk))
+        identity = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'",
+                             metadata, flags=re.M)
+        if not identity:
+            parser.error(f"No package metadata found in {apk.name}")
+        package, code, name = identity.groups()
+        if package not in PACKAGES or package in packages or code != version_code or name != version + PACKAGES[package]:
+            parser.error(f"Unexpected package or version in {apk.name}: {package} {code}/{name}")
+        certs = run(apksigner, "verify", "--print-certs", str(apk))
+        fingerprint = re.search(r"certificate SHA-256 digest: ([0-9a-fA-F]+)", certs)
+        if not fingerprint or fingerprint[1].lower() != EXPECTED_FINGERPRINT:
+            parser.error(f"Unexpected signing certificate in {apk.name}")
+        packages.add(package)
+        digests[apk.name] = "sha256:" + hashlib.sha256(apk.read_bytes()).hexdigest()
+        print(f"Verified {apk.name}: {package} {code}/{name}")
+    if packages != PACKAGES.keys():
+        parser.error("Provide the signed Legacy and API 102 release APKs")
     if args.dry_run:
-        print("DRY-RUN: validated inputs; no Release created")
         return
-    publish(args.tag, args.apk, args.body, identity)
+
+    if run("gh", "repo", "view", REPO, "--json", "visibility", "--jq", ".visibility") != "PUBLIC":
+        parser.error(f"Expected {REPO} to be public")
+
+    def release():
+        data = run("gh", "release", "view", args.tag, "--repo", REPO,
+                   "--json", "assets,isDraft,url", allow_failure=True)
+        return json.loads(data) if data else None
+
+    info = release()
+    if info is None:
+        run("gh", "release", "create", args.tag, "--repo", REPO, "--verify-tag", "--draft",
+            "--title", args.title or args.tag, "--notes-file", str(args.body))
+        info = release()
+    if info is None:
+        parser.error("GitHub did not return the draft release")
+
+    def remote_digests(entry):
+        return {asset["name"]: asset.get("digest") for asset in entry["assets"]}
+
+    if info["isDraft"]:
+        uploaded = remote_digests(info)
+        for apk in args.apk:
+            if apk.name not in uploaded:
+                run("gh", "release", "upload", args.tag, str(apk), "--repo", REPO)
+        info = release()
+        if info is None or remote_digests(info) != digests:
+            parser.error("The draft assets do not match the signed local APKs")
+        run("gh", "release", "edit", args.tag, "--repo", REPO, "--draft=false", "--latest")
+        info = release()
+    if info is None or info["isDraft"] or remote_digests(info) != digests:
+        parser.error(f"Could not verify published release {args.tag}")
+    print(info["url"])
 
 
 if __name__ == "__main__":

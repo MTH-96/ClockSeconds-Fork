@@ -64,7 +64,7 @@ TEXTS = {
         'cap_grad': 'Gradiente: dal colore iniziale a quello finale, 6 set o estremi personalizzati',
         'h_install': 'Installazione',
         'install': [
-            'Scarica l\'APK da [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'Scarica l\'APK da [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'Attiva il modulo in **LSPosed** e seleziona l\'ambito **Interfaccia di sistema** '
             '(`com.android.systemui`)',
             'Riavvia il processo SystemUI o il dispositivo',
@@ -153,7 +153,7 @@ TEXTS = {
                   'ridisegna; se non torna, cerca `color-guard stopped` / `span-theft` nel log debug.'),
         ],
         'h_feedback': 'Feedback',
-        'feedback': 'Domande e proposte su [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).',
+        'feedback': 'Domande e proposte su [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).',
         'h_license': 'License',
     },
 }

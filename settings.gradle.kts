@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ColorOSClockSeconds"
+rootProject.name = "ClockSeconds-Fork"
 include(":app")

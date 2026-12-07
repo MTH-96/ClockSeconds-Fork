@@ -1,21 +1,22 @@
 <div align="center">
 
-[简体中文](../README.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · **Tiếng Việt** · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
+[简体中文](README_zh-CN.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · **Tiếng Việt** · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
 
 </div>
 
 <div align="center">
 
-# Hiển thị giây trên đồng hồ (Show Seconds in Time)
+# Hiển thị giây trên đồng hồ (Show Seconds in Time)-Fork
+
+[Fork](https://github.com/MTH-96/ClockSeconds-Fork) v1.1 by **MTH-96**, based on [ClockSeconds v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36) by **kelebao (阿不1299)**.
 
 Hiển thị **giây** trên thanh trạng thái, chạm để bật/tắt. Có thể **tô màu từng chữ số** hoặc phủ **dải màu chuyển** lên cả chuỗi.<br>**Nhấn giữ** để mở cửa sổ kính mờ hiển thị **giờ mạng** (kéo, đổi kích thước, có cả dải màu); **tác vụ tự đặt** tự bật giây đúng giờ.<br>Phần lõi chỉ dùng API công khai của AOSP (lớp riêng của OPPO / OnePlus / realme là tuỳ chọn, không có thì bỏ qua). Đã kiểm chứng trên ColorOS 15 / 16.
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-v1.1-blue.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
-[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
+[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
-[![stars](https://img.shields.io/github/stars/kelebao/ClockSeconds.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/stargazers)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/blob/main/LICENSE)
 
 </div>
 
@@ -61,7 +62,7 @@ Dải màu: từ màu đầu đến màu cuối, 20 bộ sẵn hoặc tự chọ
 
 ## Cài đặt
 
-1. Tải APK mới nhất từ [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)
+1. Tải APK mới nhất từ [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 2. Bật module trong **LSPosed** và chọn phạm vi **Giao diện hệ thống** (`com.android.systemui`)
 3. Khởi động lại tiến trình SystemUI hoặc khởi động lại máy
 4. Mở trang cài đặt từ **trình quản lý LSPosed** (không tạo biểu tượng ở màn hình chính)
@@ -168,8 +169,8 @@ Xem logcat:
 
 ## Phản hồi
 
-Câu hỏi, góp ý: mở [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).
+Câu hỏi, góp ý: mở [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).
 
 ## License
 
-[MIT](LICENSE) © kelebao
+[MIT](../LICENSE) © kelebao

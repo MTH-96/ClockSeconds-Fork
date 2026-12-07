@@ -1,21 +1,22 @@
 <div align="center">
 
-[简体中文](../README.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · **Deutsch** · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
+[简体中文](README_zh-CN.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · **Deutsch** · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · [Ελληνικά](README_el.md) · [ქართული](README_ka.md)
 
 </div>
 
 <div align="center">
 
-# Sekunden in der Statusleiste (Show Seconds in Time)
+# Sekunden in der Statusleiste (Show Seconds in Time)-Fork
+
+[Fork](https://github.com/MTH-96/ClockSeconds-Fork) v1.1 by **MTH-96**, based on [ClockSeconds v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36) by **kelebao (阿不1299)**.
 
 Zeigt **Sekunden** in der Uhr der Statusleiste, umschaltbar per Tippen. Entweder **jede Ziffer eigene Farbe** oder ein **Farbverlauf** über den ganzen Text.<br>**Langes Drücken** öffnet ein Milchglas-Fenster mit **Netzwerkzeit** (verschieben, Größe, Verlauf); **eigene Aufgaben** schalten Sekunden zur passenden Stunde ein.<br>Der Hauptpfad nutzt nur öffentliche AOSP-APIs (proprietäre OPPO / OnePlus / realme-Klassen sind optional, fehlen sie, werden sie übersprungen). Getestet auf ColorOS 15 / 16.
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-v1.1-blue.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
-[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
+[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
-[![stars](https://img.shields.io/github/stars/kelebao/ClockSeconds.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/stargazers)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/blob/main/LICENSE)
 
 </div>
 
@@ -61,7 +62,7 @@ Verlauf: von Start- zu Endfarbe, 20 Sätze oder freie Enden
 
 ## Installation
 
-1. APK von der Seite [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest) laden
+1. APK von der Seite [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest) laden
 2. Modul in **LSPosed** aktivieren und den Bereich **System UI** (`com.android.systemui`) wählen
 3. SystemUI-Prozess oder Gerät neu starten
 4. Die Einstellungen öffnen sich über den **LSPosed-Manager** (kein App-Symbol im Launcher)
@@ -165,8 +166,8 @@ Logcat ansehen:
 
 ## Rückmeldung
 
-Fragen und Vorschläge über [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).
+Fragen und Vorschläge über [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).
 
 ## License
 
-[MIT](LICENSE) © kelebao
+[MIT](../LICENSE) © kelebao

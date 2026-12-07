@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="module_name">الوقت بالثواني</string>
+    <string name="module_name">الوقت بالثواني-Fork</string>
     <string name="module_description">يعرض الثواني في وقت شريط الحالة. انقر على الوقت لتبديل عرض الثواني، وتصبح خانة العشرات من الوقت باللون الأحمر.</string>
 
-    <string name="settings_title">الوقت بالثواني</string>
+    <string name="settings_title">الوقت بالثواني-Fork</string>
     <string name="settings_status_title">الحالة الحالية</string>
     <string name="settings_enabled">الثواني: مفعّلة</string>
     <string name="settings_disabled">الثواني: معطّلة</string>
@@ -13,23 +13,13 @@
     <string name="settings_hint">ملاحظة: تُطبَّق الإعدادات فوراً. إذا لم تعمل، أعد تشغيل SystemUI أو الجهاز. إذا تعارض النقر مع سحب لوحة الإشعارات، استخدم النقر المزدوج.</string>
     <string name="settings_refresh">تحديث الحالة</string>
     <string name="settings_section_general">عام</string>
-    <string name="settings_update_auto">التحقق التلقائي من التحديثات</string>
-    <string name="settings_update_auto_sum">البحث عن إصدارات جديدة عند فتح التطبيق</string>
-    <string name="settings_update_check">التحقق من التحديثات</string>
     <string name="settings_update_open">الحصول على التحديث</string>
-    <string name="settings_update_open_sum">الحصول على أحدث إصدار من GitHub</string>
     <string name="settings_section_about">حول الوحدة</string>
     <string name="settings_about_version">الإصدار: %1$s (%2$d)</string>
     <string name="settings_about_github">GitHub</string>
     <string name="settings_about_github_sum">عرض الكود المصدري على GitHub</string>
     <string name="settings_about_licenses">تراخيص المصادر المفتوحة</string>
     <string name="settings_about_licenses_sum">مكتبات الطرف الثالث مفتوحة المصدر المستخدمة</string>
-    <string name="update_checking">جارٍ التحقق من التحديثات…</string>
-    <string name="update_latest">أنت على أحدث إصدار</string>
-    <string name="update_failed">فشل التحقق من التحديثات. تحقق من الشبكة وحاول مرة أخرى</string>
-    <string name="update_dialog_title">يتوفر إصدار جديد</string>
-    <string name="update_dialog_msg">تم العثور على الإصدار الجديد %1$s (الحالي: %2$s). الانتقال إلى صفحة التحديث؟</string>
-    <string name="update_go">تحديث</string>
     <string name="update_later">لاحقاً</string>
     <string name="licenses_text">Xposed API (de.robv.android.xposed:api:82): Apache License 2.0
 الكود المصدري لهذه الوحدة: MIT © kelebao</string>
@@ -47,7 +37,7 @@
     <string name="settings_sync_requested">تم تفعيل الوقت التلقائي — ستتم المزامنة قريباً</string>
     <string name="settings_preview_hint">تلميح: انقر على وقت شريط الحالة (أعلى اليسار) لإظهار أو إخفاء الثواني</string>
     <string name="tile_label">إظهار الثواني</string>
-    <string name="launcher_label">الساعة</string>
+    <string name="launcher_label">الساعة-Fork</string>
     <string name="settings_about_guide">دليل الاستخدام</string>
     <string name="settings_about_guide_sum">طريقة الاستخدام والأسئلة الشائعة</string>
     <string name="settings_about_author">Author: 阿不1299</string>
@@ -168,7 +158,7 @@
     <string name="settings_advanced_grad_title">تدرج لوني — متقدم</string>
     <string name="settings_advanced_grad_sum">النقاط والاتجاه وألوان الوضع الفاتح</string>
     <string name="settings_advanced_sum">إعداداتي المسبقة · إعدادات الوضع الفاتح والداكن · ألوان التدرج الفاتحة</string>
-    <string name="settings_adaptive_help">تتبع الألوان وضع النظام الفاتح أو الداكن. تبويب «داكن» يعدّل الألوان المستخدمة في الوضع الداكن، وتبويب «فاتح» يعدّل ألوان الوضع الفاتح. الألوان غير المضبوطة في التبويب الفاتح تستخدم ألوان التبويب الداكن.</string>
+    <string name="settings_adaptive_help">عند التفعيل، تتبع ألوان الساعة خلفية شريط الحالة الحالية. عدّل ألوان الخلفيتين الداكنة والفاتحة كلًا على حدة. اللون الفاتح غير المضبوط يرث اللون الداكن. أوقف المفتاح لاستخدام مجموعة ألوان ثابتة. الأرقام التي تتبع النظام تستخدم لون الساعة الأصلي دائمًا.</string>
     <string name="settings_palette_title">لوحة الألوان</string>
     <string name="settings_preset_title">إعداداتي المسبقة</string>
     <string name="settings_preset_group_dark">إعدادات داكنة</string>
@@ -259,4 +249,42 @@
     <string name="settings_hide_module_icon">Hide module app icon</string>
     <string name="settings_hide_module_icon_sum">Hide the desktop icon; the LSPosed module keeps working</string>
     <string name="settings_hide_module_icon_failed">Unable to change the desktop icon state</string>
+    <string name="settings_scope_restart">Restart scope (SystemUI)</string>
+    <string name="settings_scope_restarting">Restarting SystemUI…</string>
+    <string name="settings_scope_restarted">SystemUI restarted and the module reloaded.</string>
+    <string name="settings_scope_restart_unconfirmed">Could not confirm the restart. Check the module status in LSPosed.</string>
+    <string name="settings_scope_restart_sent">Sent the SystemUI restart command.</string>
+    <string name="settings_scope_restart_root_unavailable">Could not restart SystemUI. Check root access for ClockSeconds.</string>
+    <string name="settings_activation_checking">Checking module status…</string>
+    <string name="settings_activation_retrying">Checking again (%1$d/%2$d)…</string>
+    <string name="settings_activation_recheck">Check again</string>
+    <string name="settings_activation_loaded">Module active</string>
+    <string name="settings_activation_other">Another build is still loaded in SystemUI.</string>
+    <string name="settings_activation_other_hint">After switching builds, restart SystemUI. Keep only the build you use installed.</string>
+    <string name="settings_activation_no_reply">The module loaded during this boot, but SystemUI did not respond. Check again or restart SystemUI.</string>
+    <string name="settings_activation_stale">An older module build is running. Installed version: %1$s. Restart SystemUI, then check again.</string>
+    <string name="settings_activation_inactive">Module inactive. In LSPosed, enable this module and select SystemUI as its scope. Check root access and whether LSPosed is in safe mode.</string>
+    <string name="settings_about_fork_author">Fork author</string>
+    <string name="settings_about_upstream_version">Based on original version</string>
+    <string name="settings_battery_color">Battery colors</string>
+    <string name="settings_battery_color_summary">Choose how the status bar battery is colored</string>
+    <string name="settings_battery_color_native">System colors</string>
+    <string name="settings_battery_color_thresholds">Custom colors by battery level</string>
+    <string name="settings_battery_color_gradient">Follow status bar gradient</string>
+    <string name="settings_battery_color_low_limit">Low range upper limit (%)</string>
+    <string name="settings_battery_color_medium_limit">Medium range upper limit (%)</string>
+    <string name="settings_battery_color_low">Low battery color</string>
+    <string name="settings_battery_color_medium">Medium battery color</string>
+    <string name="settings_battery_color_high">High battery color</string>
+    <string name="settings_battery_color_invalid_limits">Enter whole numbers with 0 ≤ low &lt; medium &lt; 100.</string>
+    <string name="settings_notification_color">Notification bar colors</string>
+    <string name="settings_notification_color_summary">Preview and adjust the shade clock and system icons</string>
+    <string name="settings_battery_adaptive">Automatically switch light and dark palettes</string>
+    <string name="settings_color_preview">Color preview</string>
+    <string name="settings_battery_preview_level">Preview battery percentage</string>
+    <string name="settings_battery_invalid_hex">Enter a six-digit hex color.</string>
+    <string name="settings_notification_clock">Apply clock colors to the shade clock</string>
+    <string name="settings_notification_icons">Apply clock colors to system icons</string>
+    <string name="settings_notification_shared_palette">Shared clock palette</string>
+    <string name="settings_notification_shared_palette_desc">Edit per-digit colors and gradients in the clock color settings.</string>
 </resources>

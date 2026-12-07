@@ -61,7 +61,7 @@ TEXTS = {
         'cap_grad': 'Gradien: dari warna awal ke akhir, 6 set atau ujung sendiri',
         'h_install': 'Pemasangan',
         'install': [
-            'Unduh APK dari halaman [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)',
+            'Unduh APK dari halaman [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)',
             'Aktifkan modul di **LSPosed** dan pilih cakupan **Antarmuka sistem** (`com.android.systemui`)',
             'Mulai ulang proses SystemUI atau perangkat',
             'Layar pengaturan dibuka dari **pengelola LSPosed** (tidak membuat ikon di launcher)',
@@ -148,7 +148,7 @@ TEXTS = {
                   'lagi; bila tak pulih, cari `color-guard stopped` / `span-theft` di log debug.'),
         ],
         'h_feedback': 'Masukan',
-        'feedback': 'Pertanyaan dan saran lewat [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).',
+        'feedback': 'Pertanyaan dan saran lewat [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).',
         'h_license': 'License',
     },
 }

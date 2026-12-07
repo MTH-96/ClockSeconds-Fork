@@ -1,21 +1,22 @@
 <div align="center">
 
-[简体中文](../README.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · **Ελληνικά** · [ქართული](README_ka.md)
+[简体中文](README_zh-CN.md) · [English](README_EN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) · [ไทย](README_th.md) · [Deutsch](README_de.md) · [Español](README_es.md) · [Français](README_fr.md) · [Українська](README_uk.md) · [Polski](README_pl.md) · [Português (Brasil)](README_pt-BR.md) · [فارسی](README_fa.md) · [العربية](README_ar.md) · [Bahasa Indonesia](README_id.md) · [Italiano](README_it.md) · **Ελληνικά** · [ქართული](README_ka.md)
 
 </div>
 
 <div align="center">
 
-# Δευτερόλεπτα στη γραμμή κατάστασης (Show Seconds in Time)
+# Δευτερόλεπτα στη γραμμή κατάστασης (Show Seconds in Time)-Fork
+
+[Fork](https://github.com/MTH-96/ClockSeconds-Fork) v1.1 by **MTH-96**, based on [ClockSeconds v1.6.36](https://github.com/kelebao/ClockSeconds/releases/tag/v1.6.36) by **kelebao (阿不1299)**.
 
 Δείχνει τα **δευτερόλεπτα** στο ρολόι της γραμμής κατάστασης, εναλλαγή με άγγιγμα. Μπορείτε να δώσετε **χρώμα σε κάθε ψηφίο** ή να εφαρμόσετε **διαβάθμιση** σε όλο το κείμενο.<br>**Παρατεταμένο πάτημα** ανοίγει ημιδιαφανές παράθυρο με την **ώρα δικτύου** (μετακίνηση, μέγεθος, διαβάθμιση)· οι **δικές σας εργασίες** ενεργοποιούν τα δευτερόλεπτα στην ώρα που θέλετε.<br>Η κύρια διαδρομή χρησιμοποιεί μόνο δημόσια API του AOSP (οι κλειστές κλάσεις OPPO / OnePlus / realme είναι προαιρετικές και παραλείπονται αν λείπουν). Δοκιμασμένο σε ColorOS 15 / 16.
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-v1.1-blue.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
-[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
+[![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
-[![stars](https://img.shields.io/github/stars/kelebao/ClockSeconds.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/stargazers)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey.svg?style=flat-square)](https://github.com/MTH-96/ClockSeconds-Fork/blob/main/LICENSE)
 
 </div>
 
@@ -61,7 +62,7 @@
 
 ## Εγκατάσταση
 
-1. Κατεβάστε το APK από τη σελίδα [**Releases**](https://github.com/kelebao/ClockSeconds/releases/latest)
+1. Κατεβάστε το APK από τη σελίδα [**Releases**](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 2. Ενεργοποιήστε τη μονάδα στο **LSPosed** και επιλέξτε πεδίο **Διεπαφή συστήματος** (`com.android.systemui`)
 3. Επανεκκινήστε τη διεργασία SystemUI ή τη συσκευή
 4. Η οθόνη ρυθμίσεων ανοίγει από τον **διαχειριστή LSPosed** (δεν δημιουργείται εικονίδιο)
@@ -165,8 +166,8 @@ export JAVA_HOME=/path/to/jdk-17-or-21
 
 ## Σχόλια
 
-Ερωτήσεις και προτάσεις στο [GitHub Issues](https://github.com/kelebao/ClockSeconds/issues).
+Ερωτήσεις και προτάσεις στο [GitHub Issues](https://github.com/MTH-96/ClockSeconds-Fork/issues).
 
 ## License
 
-[MIT](LICENSE) © kelebao
+[MIT](../LICENSE) © kelebao
