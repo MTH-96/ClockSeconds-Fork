@@ -120,22 +120,13 @@ public final class PaletteBank {
 
     private final Target target;
     private final Palette[][] groups;
-    private final int darkSlot;
-    private final int lightSlot;
     private final int autoMask;
     private final int darkDirection;
     private final int lightDirection;
 
-    private PaletteBank(Target target, Palette[][] groups, int darkSlot, int lightSlot) {
-        this(target, groups, darkSlot, lightSlot, 0, INHERIT_DIRECTION, INHERIT_DIRECTION);
-    }
-
-    private PaletteBank(Target target, Palette[][] groups, int darkSlot, int lightSlot,
-                        int autoMask, int darkDirection, int lightDirection) {
+    private PaletteBank(Target target, Palette[][] groups, int autoMask, int darkDirection, int lightDirection) {
         this.target = target;
         this.groups = groups;
-        this.darkSlot = darkSlot;
-        this.lightSlot = lightSlot;
         this.autoMask = autoMask;
         this.darkDirection = checkedDirection(darkDirection);
         this.lightDirection = checkedDirection(lightDirection);
@@ -163,9 +154,7 @@ public final class PaletteBank {
     public PaletteBank withAutoContrast(boolean light, boolean enabled) {
         if (autoContrast(light) == enabled) return this;
         int mask = enabled ? autoMask | flag(light) : autoMask & ~flag(light);
-        return new PaletteBank(target, groups,
-                light || !enabled ? darkSlot : ORIGINAL, !light || !enabled ? lightSlot : ORIGINAL,
-                mask, darkDirection, lightDirection);
+        return new PaletteBank(target, groups, mask, darkDirection, lightDirection);
     }
 
     public int primaryDirection(boolean light, int fallback) {
@@ -174,8 +163,9 @@ public final class PaletteBank {
     }
 
     public PaletteBank withPrimaryDirection(boolean light, int direction) {
-        return new PaletteBank(target, groups, darkSlot, lightSlot, autoMask,
-                light ? darkDirection : direction, light ? direction : lightDirection);
+        if (primaryDirection(light, INHERIT_DIRECTION) == direction) return this;
+        return new PaletteBank(target, groups, autoMask, light ? darkDirection : direction,
+                light ? direction : lightDirection);
     }
 
     private static final PaletteBank[] DEFAULTS = Arrays.stream(Target.values())
@@ -195,44 +185,25 @@ public final class PaletteBank {
                         : palette;
             }
         }
-        return new PaletteBank(target, groups, ORIGINAL, ORIGINAL);
+        return new PaletteBank(target, groups, 0, INHERIT_DIRECTION, INHERIT_DIRECTION);
     }
 
     public Target target() {
         return target;
     }
 
-    public int selected(boolean light) {
-        return light ? lightSlot : darkSlot;
-    }
-
-    public boolean hasActivePalette() {
-        return darkSlot != ORIGINAL || lightSlot != ORIGINAL || hasAutoContrast();
-    }
-
     public Palette slot(boolean light, int index) {
         return groups[light ? 1 : 0][index];
-    }
-
-    public Palette active(boolean light) {
-        int index = selected(light);
-        return index == ORIGINAL ? null : slot(light, index);
-    }
-
-    public PaletteBank withSelection(boolean light, int index) {
-        if (index < ORIGINAL || index >= SLOT_COUNT) throw new IllegalArgumentException("Invalid slot");
-        if (selected(light) == index) return this;
-        return new PaletteBank(target, groups, light ? darkSlot : index, light ? index : lightSlot,
-                index == ORIGINAL ? autoMask : autoMask & ~flag(light), darkDirection, lightDirection);
     }
 
     public PaletteBank withSlot(boolean light, int index, Palette palette) {
         if (palette.size() != target.colorCount) throw new IllegalArgumentException("Invalid color count");
         int side = light ? 1 : 0;
+        if (groups[side][index].equals(palette)) return this;
         Palette[][] updated = groups.clone();
         updated[side] = groups[side].clone();
         updated[side][index] = palette;
-        return new PaletteBank(target, updated, darkSlot, lightSlot, autoMask, darkDirection, lightDirection);
+        return new PaletteBank(target, updated, autoMask, darkDirection, lightDirection);
     }
 
     /** A scene override is evaluated only for the primary color on an identifiable background. */
@@ -257,7 +228,8 @@ public final class PaletteBank {
     }
 
     public String encode() {
-        StringBuilder value = new StringBuilder().append(darkSlot).append(',').append(lightSlot);
+        // Keep the former selection fields so older builds can still read the saved colors.
+        StringBuilder value = new StringBuilder().append(ORIGINAL).append(',').append(ORIGINAL);
         if (autoMask != 0 || darkDirection != INHERIT_DIRECTION || lightDirection != INHERIT_DIRECTION) {
             value.append(',').append(autoMask).append(',').append(darkDirection).append(',').append(lightDirection);
         }
@@ -305,11 +277,10 @@ public final class PaletteBank {
                     groups[side][index] = palette;
                 }
             }
-            PaletteBank bank = selections.length == 2 ? new PaletteBank(target, groups, ORIGINAL, ORIGINAL)
-                    : new PaletteBank(target, groups, ORIGINAL, ORIGINAL, Integer.parseInt(selections[2]) & 3,
+            // Older versions allowed a manual override. Keep its colors and ignore its selection.
+            return selections.length == 2 ? new PaletteBank(target, groups, 0, INHERIT_DIRECTION, INHERIT_DIRECTION)
+                    : new PaletteBank(target, groups, Integer.parseInt(selections[2]) & 3,
                             Integer.parseInt(selections[3]), Integer.parseInt(selections[4]));
-            return bank.withSelection(false, Integer.parseInt(selections[0]))
-                    .withSelection(true, Integer.parseInt(selections[1]));
         } catch (IllegalArgumentException ignored) {
             return defaults(target);
         }

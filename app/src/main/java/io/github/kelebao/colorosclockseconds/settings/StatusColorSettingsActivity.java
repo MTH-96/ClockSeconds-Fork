@@ -169,6 +169,15 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (paletteBank != null) {
+            colorEditor.finishEditing();
+            paletteBank.flush();
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (outlineControls != null) {
@@ -394,7 +403,10 @@ public final class StatusColorSettingsActivity extends Activity {
                 : batteryPage ? R.string.settings_battery_color_thresholds : 0;
         int fallback = inherited == 0 ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL
                 : PaletteBank.INHERIT_DIRECTION;
-        directionRow.select(paletteBank.direction(fallback), inherited);
+        int exampleDirection = inherited == R.string.settings_battery_color_gradient
+                ? iconGradientDirection(ClockSecondsConfig.isGradientEnabled(getContentResolver()))
+                : ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL;
+        directionRow.select(paletteBank.direction(fallback), inherited, exampleDirection);
     }
 
     private void onPaletteChanged() {
@@ -567,17 +579,15 @@ public final class StatusColorSettingsActivity extends Activity {
         int systemText = setPreviewBackground();
         int[] digits = effectiveDigits();
         PaletteBank clockBank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK);
-        PaletteBank.Palette bank = clockBank.active(lightPreview);
-        int[] stops = bank == null ? gradientColors(digits, systemText) : bank.gradientColors();
-        int fallback = ClockSecondsConfig.getGradientDirection(getContentResolver());
-        int direction = bank == null ? clockBank.primaryDirection(lightPreview, fallback) : bank.directionOr(fallback);
+        int[] stops = gradientColors(digits, systemText);
+        int direction = clockBank.primaryDirection(lightPreview, ClockSecondsConfig.getGradientDirection(getContentResolver()));
         preview.setTextColor(systemText);
         preview.clearGradient();
         iconsPreview.setTextColor(systemText);
         iconsPreview.clearGradient();
         boolean gradient = ClockSecondsConfig.isGradientEnabled(getContentResolver());
         boolean customizeClock = shadeClock.isChecked()
-                && (bank != null || ClockSecondsConfig.isHourColorEnabled(getContentResolver()));
+                && ClockSecondsConfig.isHourColorEnabled(getContentResolver());
         boolean seconds = shadeClock.isChecked() && ClockSecondsConfig.isEnabled(getContentResolver());
         String example = seconds ? "18:42:07" : "18:42";
         if (customizeClock && gradient) {
@@ -589,9 +599,8 @@ public final class StatusColorSettingsActivity extends Activity {
             boolean adaptiveClock = ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver());
             for (int i = 0; i < text.length(); i++) {
                 int slot = ClockSecondsConfig.slotOfChar(text, i);
-                if (slot >= 0 && (bank != null || digits[slot] != ClockSecondsConfig.DIGIT_COLOR_FOLLOW)) {
-                    int fill = bank != null ? bank.at(slot)
-                            : ClockSecondsConfig.renderDigitColor(digits[slot], systemText, adaptiveClock);
+                if (slot >= 0 && digits[slot] != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                    int fill = ClockSecondsConfig.renderDigitColor(digits[slot], systemText, adaptiveClock);
                     text.setSpan(new ForegroundColorSpan(fill), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
@@ -646,9 +655,6 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private int[] iconGradientColors(int[] digits, int systemText, boolean gradient) {
-        PaletteBank.Palette bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
-                .active(lightPreview);
-        if (bank != null) return gradient ? bank.gradientColors() : new int[]{bank.at(bank.size() - 1), bank.at(0)};
         if (gradient) return gradientColors(digits, systemText);
         return new int[]{
                 ClockSecondsConfig.renderDigitColor(digits[digits.length - 1], systemText, true),
@@ -660,8 +666,7 @@ public final class StatusColorSettingsActivity extends Activity {
         if (!gradient) return ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL;
         int fallback = ClockSecondsConfig.getGradientDirection(getContentResolver());
         PaletteBank bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK);
-        PaletteBank.Palette selected = bank.active(lightPreview);
-        return selected == null ? bank.primaryDirection(lightPreview, fallback) : selected.directionOr(fallback);
+        return bank.primaryDirection(lightPreview, fallback);
     }
 
     private int setPreviewBackground() {

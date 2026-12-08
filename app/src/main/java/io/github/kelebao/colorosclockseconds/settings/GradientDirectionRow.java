@@ -1,6 +1,9 @@
 package io.github.kelebao.colorosclockseconds.settings;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.HorizontalScrollView;
@@ -10,6 +13,7 @@ import android.widget.TextView;
 import java.util.function.IntConsumer;
 
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
+import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 import io.github.kelebao.colorosclockseconds.PaletteBank;
 import io.github.kelebao.colorosclockseconds.R;
 
@@ -33,8 +37,8 @@ final class GradientDirectionRow extends LinearLayout {
 
     private final boolean night;
     private final HorizontalScrollView scroller;
-    private final TextView inherited;
-    private final TextView[] chips = new TextView[OPTIONS.length];
+    private final Choice inherited;
+    private final Choice[] chips = new Choice[OPTIONS.length];
     private View selectedChip;
 
     GradientDirectionRow(Context context, boolean night, IntConsumer chooseDirection) {
@@ -63,12 +67,12 @@ final class GradientDirectionRow extends LinearLayout {
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.setFocusable(false);
         LinearLayout row = new LinearLayout(context);
-        inherited = chip(row, () -> chooseDirection.accept(PaletteBank.INHERIT_DIRECTION));
-        inherited.setVisibility(GONE);
+        inherited = addChoice(row, PaletteBank.INHERIT_DIRECTION, chooseDirection);
+        inherited.container().setVisibility(GONE);
         for (int i = 0; i < OPTIONS.length; i++) {
             Option option = OPTIONS[i];
-            chips[i] = chip(row, () -> chooseDirection.accept(option.direction()));
-            chips[i].setText(option.label());
+            chips[i] = addChoice(row, option.direction(), chooseDirection);
+            chips[i].label().setText(option.label());
         }
         scroller.addView(row);
         LayoutParams scrollParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -77,16 +81,20 @@ final class GradientDirectionRow extends LinearLayout {
     }
 
     /** An inherited value may mean clock colors or battery thresholds, depending on the editor. */
-    void select(int direction, int inheritedLabel) {
-        inherited.setVisibility(inheritedLabel == 0 ? GONE : VISIBLE);
-        if (inheritedLabel != 0) inherited.setText(inheritedLabel);
+    void select(int direction, int inheritedLabel, int inheritedDirection) {
+        inherited.container().setVisibility(inheritedLabel == 0 ? GONE : VISIBLE);
+        if (inheritedLabel != 0) {
+            inherited.label().setText(inheritedLabel);
+            inherited.sample().setDirection(inheritedLabel == R.string.settings_battery_color_thresholds
+                    ? PaletteBank.INHERIT_DIRECTION : inheritedDirection);
+        }
         boolean inherit = inheritedLabel != 0 && direction == PaletteBank.INHERIT_DIRECTION;
-        ColorSettingsStyle.segment(inherited, night, inherit);
-        View selected = inherit ? inherited : null;
+        style(inherited, inherit);
+        View selected = inherit ? inherited.container() : null;
         for (int i = 0; i < chips.length; i++) {
             boolean active = direction == OPTIONS[i].direction();
-            ColorSettingsStyle.segment(chips[i], night, active);
-            if (active) selected = chips[i];
+            style(chips[i], active);
+            if (active) selected = chips[i].container();
         }
         if (selected == selectedChip) return;
         selectedChip = selected;
@@ -101,17 +109,89 @@ final class GradientDirectionRow extends LinearLayout {
         });
     }
 
-    private TextView chip(LinearLayout row, Runnable onClick) {
-        TextView chip = new TextView(getContext());
-        chip.setTextSize(13);
-        chip.setMinHeight(dp(44));
-        chip.setPaddingRelative(dp(12), 0, dp(12), 0);
-        chip.setFocusable(true);
-        chip.setOnClickListener(v -> onClick.run());
-        LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        params.setMarginEnd(dp(4));
-        row.addView(chip, params);
-        return chip;
+    private record Choice(LinearLayout container, TextView label, EffectSample sample) {}
+
+    private Choice addChoice(LinearLayout row, int direction, IntConsumer chooseDirection) {
+        LinearLayout item = new LinearLayout(getContext());
+        item.setOrientation(VERTICAL);
+        item.setGravity(Gravity.CENTER_HORIZONTAL);
+        item.setPadding(dp(4), 0, dp(4), dp(5));
+        item.setMinimumWidth(dp(78));
+        item.setFocusable(true);
+        item.setOnClickListener(v -> chooseDirection.accept(direction));
+
+        TextView label = new TextView(getContext());
+        label.setTextSize(13);
+        label.setMinHeight(dp(38));
+        label.setPaddingRelative(dp(10), 0, dp(10), 0);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        item.addView(label, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        EffectSample sample = new EffectSample(getContext(), direction);
+        LayoutParams sampleParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(34));
+        sampleParams.setMargins(dp(3), dp(4), dp(3), 0);
+        item.addView(sample, sampleParams);
+        LayoutParams itemParams = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        itemParams.setMarginEnd(dp(5));
+        row.addView(item, itemParams);
+        return new Choice(item, label, sample);
+    }
+
+    private void style(Choice choice, boolean active) {
+        ColorSettingsStyle.segment(choice.label(), night, active);
+        choice.container().setContentDescription(choice.label().getText());
+        choice.container().setSelected(active);
+        choice.container().setBackground(ColorSettingsStyle.round(getContext(),
+                active ? (night ? 0xFF32264E : 0xFFF2EDFE) : 0x00000000, 14));
+    }
+
+    /** Use the real shader on fixed sample colors so directions are comparable. */
+    private static final class EffectSample extends View {
+        private static final int[] COLORS = {0xFF7953E5, 0xFFF28A65, 0xFF1CBDC3};
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float radius;
+        private int direction;
+        private Shader shader;
+
+        EffectSample(Context context, int direction) {
+            super(context);
+            this.direction = direction;
+            radius = ColorSettingsStyle.dp(context, 8);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void setDirection(int direction) {
+            if (this.direction == direction) return;
+            this.direction = direction;
+            shader = null;
+            invalidate();
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            shader = null;
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float width = getWidth();
+            float height = getHeight();
+            if (width <= 0 || height <= 0) return;
+            if (direction == PaletteBank.INHERIT_DIRECTION) {
+                paint.setShader(null);
+                float gap = radius / 2;
+                float band = (width - gap * (COLORS.length - 1)) / COLORS.length;
+                for (int i = 0; i < COLORS.length; i++) {
+                    paint.setColor(COLORS[i]);
+                    float left = i * (band + gap);
+                    canvas.drawRoundRect(left, 0, left + band, height, radius, radius, paint);
+                }
+                return;
+            }
+            if (shader == null) shader = GradientShaderFactory.build(COLORS, direction, 0, width, 0, height);
+            paint.setColor(COLORS[0]);
+            paint.setShader(shader);
+            canvas.drawRoundRect(0, 0, width, height, radius, radius, paint);
+        }
     }
 
     private int dp(int value) {

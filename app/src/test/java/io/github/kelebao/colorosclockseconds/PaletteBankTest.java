@@ -13,20 +13,19 @@ import static org.junit.Assert.assertTrue;
 
 public class PaletteBankTest {
     @Test
-    public void slotsAndSelectionsRoundTripIndependently() {
+    public void legacyManualSelectionIsDroppedButItsColorsSurvive() {
         for (PaletteBank.Target target : PaletteBank.Target.values()) {
             PaletteBank initial = PaletteBank.defaults(target);
-            assertNull(initial.active(false));
-            assertNull(initial.active(true));
             int[] edits = initial.slot(true, 2).toArray();
             edits[0] = 0xFF163D64;
-            PaletteBank changed = initial.withSlot(true, 2, new PaletteBank.Palette(edits))
-                    .withSelection(true, 2).withSelection(false, 1);
-            PaletteBank reloaded = PaletteBank.decode(target, changed.encode());
-            assertEquals(initial.slot(false, 1), reloaded.active(false));
-            assertEquals(new PaletteBank.Palette(edits), reloaded.active(true));
-            assertEquals(initial.slot(true, 0), reloaded.slot(true, 0));
-            assertNull(PaletteBank.decode(target, "0,0;malformed").active(false));
+            PaletteBank changed = initial.withSlot(true, 2, new PaletteBank.Palette(edits));
+            String legacy = changed.encode().replaceFirst("^-1,-1", "1,2");
+            PaletteBank reloaded = PaletteBank.decode(target, legacy);
+            assertEquals(initial.slot(false, 1), reloaded.slot(false, 1));
+            assertEquals(new PaletteBank.Palette(edits), reloaded.slot(true, 2));
+            assertEquals(changed.encode(), reloaded.encode());
+            assertNull(reloaded.contrastOverride(true, 0xFFFFFFFF,
+                    new PaletteBank.Palette(0xFFFFFFFF, 0xFFFFFFFF), false));
         }
     }
 
@@ -35,14 +34,14 @@ public class PaletteBankTest {
         int[] old = {0xFF102030, 0xFF203040, 0xFF304050, 0xFF405060, 0xFF506070, 0xFF607080};
         String slot = "-15720400,-14667712,-13615024,-12562336,-11509648,-10456960";
         PaletteBank bank = PaletteBank.decode(PaletteBank.Target.CLOCK, "0,2" + (";" + slot).repeat(6));
-        assertArrayEquals(old, bank.active(true).gradientColors());
-        int[] digits = bank.active(true).toArray();
+        assertArrayEquals(old, bank.slot(true, 2).gradientColors());
+        int[] digits = bank.slot(true, 2).toArray();
         digits[0] = 0xFF00FF00;
         PaletteBank changed = bank.withSlot(true, 2, new PaletteBank.Palette(digits).withGradient(old));
         PaletteBank reloaded = PaletteBank.decode(PaletteBank.Target.CLOCK, changed.encode());
-        assertArrayEquals(digits, reloaded.active(true).toArray());
-        assertArrayEquals(old, reloaded.active(true).gradientColors());
-        assertArrayEquals(old, reloaded.active(false).toArray());
+        assertArrayEquals(digits, reloaded.slot(true, 2).toArray());
+        assertArrayEquals(old, reloaded.slot(true, 2).gradientColors());
+        assertArrayEquals(old, reloaded.slot(false, 0).toArray());
     }
 
     @Test
@@ -51,13 +50,13 @@ public class PaletteBankTest {
             PaletteBank original = PaletteBank.defaults(target);
             PaletteBank.Palette selected = original.slot(true, 1).withDirection(16);
             PaletteBank saved = original.withPrimaryDirection(true, 21).withPrimaryDirection(false, 11)
-                    .withSlot(true, 1, selected).withSelection(true, 1).withAutoContrast(false, true);
+                    .withSlot(true, 1, selected).withAutoContrast(false, true);
             PaletteBank loaded = PaletteBank.decode(target, saved.encode());
-            assertEquals(selected, loaded.active(true));
+            assertEquals(selected, loaded.slot(true, 1));
             assertEquals(21, loaded.primaryDirection(true, 0));
             assertEquals(11, loaded.primaryDirection(false, 0));
             assertTrue(loaded.autoContrast(false));
-            assertNull(loaded.active(false));
+            assertTrue(!loaded.autoContrast(true));
         }
     }
 
@@ -74,8 +73,7 @@ public class PaletteBankTest {
         assertNull(bank.contrastOverride(true, 0xFFFFFFFF, primary, false));
         assertEquals(bank.slot(true, 1), bank.contrastOverride(true, 0xFFFFFFFF, primary, true));
         assertNull(bank.contrastOverride(false, 0xFFFFFFFF, primary, true));
-        assertNull(bank.withSelection(true, 2).contrastOverride(true, 0xFFFFFFFF, primary, true));
-        assertEquals(PaletteBank.ORIGINAL, bank.selected(true));
+        assertNull(bank.withAutoContrast(true, false).contrastOverride(true, 0xFFFFFFFF, primary, true));
     }
 
     @Test

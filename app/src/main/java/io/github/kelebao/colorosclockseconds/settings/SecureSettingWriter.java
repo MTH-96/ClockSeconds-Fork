@@ -1,6 +1,7 @@
 package io.github.kelebao.colorosclockseconds.settings;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,16 +16,16 @@ import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 final class SecureSettingWriter {
     private SecureSettingWriter() {}
 
-    static void write(Activity activity, String key, String value, Intent broadcast,
+    static void write(Context context, String key, String value, Intent broadcast,
                       Consumer<Boolean> onResult) {
         boolean written = false;
         try {
-            written = Settings.Secure.putString(activity.getContentResolver(), key, value);
+            written = Settings.Secure.putString(context.getContentResolver(), key, value);
         } catch (RuntimeException ignored) {
             // The signature-protected receiver can write when the settings app cannot.
         }
         try {
-            activity.sendBroadcast(broadcast.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE));
+            context.sendBroadcast(broadcast.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE));
         } catch (RuntimeException e) {
             onResult.accept(written);
             return;
@@ -32,18 +33,18 @@ final class SecureSettingWriter {
         if (written) {
             onResult.accept(true);
         } else {
-            verify(activity, key, value, 8, onResult);
+            verify(context, key, value, 8, onResult);
         }
     }
 
-    private static void verify(Activity activity, String key, String value, int retries,
+    private static void verify(Context context, String key, String value, int retries,
                                Consumer<Boolean> onResult) {
-        if (activity.isFinishing() || activity.isDestroyed()) {
+        if (context instanceof Activity activity && (activity.isFinishing() || activity.isDestroyed())) {
             return;
         }
         boolean matches = false;
         try {
-            String actual = Settings.Secure.getString(activity.getContentResolver(), key);
+            String actual = Settings.Secure.getString(context.getContentResolver(), key);
             matches = Objects.equals(actual, value);
         } catch (RuntimeException ignored) {
             // Leave the write unconfirmed and retry.
@@ -54,7 +55,7 @@ final class SecureSettingWriter {
             onResult.accept(false);
         } else {
             new Handler(Looper.getMainLooper()).postDelayed(
-                    () -> verify(activity, key, value, retries - 1, onResult), 250);
+                    () -> verify(context, key, value, retries - 1, onResult), 250);
         }
     }
 }

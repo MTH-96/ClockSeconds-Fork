@@ -225,7 +225,6 @@ public final class ModuleSettingsActivity extends Activity {
     // 配置缓存：避免预览每秒 3 次 Settings.Secure binder 读取；变化由 ContentObserver 推送刷新。
     private boolean mCfgSeconds;
     private boolean mCfgHourColorOn;
-    private PaletteBank.Palette mCfgClockPalette;
     private int mCfgPrimaryGradientDir = PaletteBank.INHERIT_DIRECTION;
     private boolean mCfgGradientOn;
     /** 渐变方向（0 水平 / 1 竖直 / 2 对角，vc281）。 */
@@ -682,7 +681,6 @@ public final class ModuleSettingsActivity extends Activity {
         PaletteBank bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK);
         int systemColor = ClockSecondsConfig.getSystemTextColor(getContentResolver(), text());
         boolean light = ClockSecondsConfig.isLightStatusBarBackground(systemColor);
-        mCfgClockPalette = bank.active(light);
         mCfgPrimaryGradientDir = bank.primaryDirection(light, PaletteBank.INHERIT_DIRECTION);
         mAdaptiveColor = ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver());
         reloadLightCaches();
@@ -6935,9 +6933,7 @@ public final class ModuleSettingsActivity extends Activity {
         final SpannableStringBuilder sb = new SpannableStringBuilder(text);
         // 总开关关掉时整串回到默认文字色（用户 m19679 反馈「关闭颜色开关预览还是彩色」）：
         // 渐变同样受 hourOn 门控，与状态栏 applyDigitColors 里「先判 hourColorEnabled 再判 sGradientOn」保持一致。
-        // The expanded legacy editor still previews the underlying colors it edits.
-        PaletteBank.Palette bank = mDigitsExpanded ? null : mCfgClockPalette;
-        if (mCfgGradientOn && (hourOn || bank != null)) {
+        if (mCfgGradientOn && hourOn) {
             // 渐变模式：整串一个 GradientTextSpan（与状态栏同一份实现），端点色取自定义值或首位/末位数字色。
             // 预览卡是居中显示的，文字并不从 x=0 起画；色带必须按文字左边缘对齐，否则只会画到色带
             // 的后半段、被 MIRROR 翻成反向渐变（真机表现：预览绿→红，状态栏红→绿）。
@@ -6960,16 +6956,11 @@ public final class ModuleSettingsActivity extends Activity {
             }
             // 自己画（见 SettingsPreviewClock 注释）：色带起点 = 文字左边缘，不再依赖 shader 原点。
 
-            ((SettingsPreviewClock) previewView).setGradientDirection(bank == null
-                    ? (mCfgPrimaryGradientDir < 0 ? mCfgGradientDir : mCfgPrimaryGradientDir)
-                    : bank.directionOr(mCfgGradientDir));
+            ((SettingsPreviewClock) previewView).setGradientDirection(
+                    mCfgPrimaryGradientDir < 0 ? mCfgGradientDir : mCfgPrimaryGradientDir);
             ((SettingsPreviewClock) previewView).setGradientShift(gradXOffUse);
-            if (bank != null) {
-                ((SettingsPreviewClock) previewView).setGradientColors(bank.gradientColors());
-            } else {
-                ((SettingsPreviewClock) previewView).setGradientColors(
-                        adaptPreviewColor(gradientTargetColor(0)), adaptPreviewColor(gradientTargetColor(1)));
-            }
+            ((SettingsPreviewClock) previewView).setGradientColors(
+                    adaptPreviewColor(gradientTargetColor(0)), adaptPreviewColor(gradientTargetColor(1)));
 
         } else {
             ((SettingsPreviewClock) previewView).clearGradient();
@@ -6990,9 +6981,8 @@ public final class ModuleSettingsActivity extends Activity {
                 }
                 final boolean dim = mDigitsExpanded && slot != mSelSlot;
                 // 自适应开时按当前页签（浅色/暗色）取对应副键，预览即所写（issue #11）。
-                final int color = bank != null ? bank.at(slot)
-                        : mAdaptiveColor ? slotColor(slot) : mCfgDigitColors[slot];
-                final boolean follow = bank == null && (!hourOn || color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW);
+                final int color = mAdaptiveColor ? slotColor(slot) : mCfgDigitColors[slot];
+                final boolean follow = !hourOn || color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW;
                 // 「抬高」是几何变换，跟有没有颜色无关，必须先挂：vc83 之前它写在「跟随系统且不淡就
                 // continue」后面，于是选中跟随系统的那一位永远抬不起来（真机反馈「3 也没抬高」）。
                 if (mDigitsExpanded && slot == mSelSlot && mLiftNow > 0) {
@@ -7002,9 +6992,8 @@ public final class ModuleSettingsActivity extends Activity {
                     continue;   // 跟随系统且不淡：用默认文字色，不必加 span
                 }
                 // 「跟随系统」时用状态栏采样回来的文字色，才和状态栏一模一样。
-                final int shown = bank != null ? color
-                        : follow && color != ClockSecondsConfig.DIGIT_COLOR_FOLLOW
-                                ? text() : adaptPreviewColor(color);
+                final int shown = follow && color != ClockSecondsConfig.DIGIT_COLOR_FOLLOW
+                        ? text() : adaptPreviewColor(color);
                 sb.setSpan(new ForegroundColorSpan(dim ? dimColor(shown) : shown), i, i + 1,
                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }

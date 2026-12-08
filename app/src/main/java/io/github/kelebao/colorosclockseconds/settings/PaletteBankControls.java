@@ -2,7 +2,6 @@ package io.github.kelebao.colorosclockseconds.settings;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.RippleDrawable;
@@ -18,9 +17,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Switch;
 import android.view.Gravity;
-import android.widget.Toast;
 
-import java.util.Objects;
 import java.util.Random;
 
 import io.github.kelebao.colorosclockseconds.BatteryColors;
@@ -45,15 +42,10 @@ final class PaletteBankControls {
     private final Runnable onChange;
     private final TextView[] slots = new TextView[1 + PaletteBank.SLOT_COUNT];
     private final LinearLayout editActions;
-    private final LinearLayout commitActions;
     private final Switch autoContrast;
-    private final Button save;
-    private final Button apply;
     private final Random random = new Random();
     private final int[] editing = new int[2];
-    private final PaletteBank.Palette[][] drafts = new PaletteBank.Palette[2][PaletteBank.SLOT_COUNT];
-    private PaletteBank bank;
-    private boolean saving;
+    private final PaletteBankSettings settings;
     private boolean light;
 
     PaletteBankControls(Activity activity, LinearLayout card, boolean night, boolean light,
@@ -66,9 +58,8 @@ final class PaletteBankControls {
         this.gradientClock = gradientClock;
         this.finishEditing = finishEditing;
         this.onChange = onChange;
-        bank = PaletteBank.read(activity.getContentResolver(), target);
-        editing[0] = bank.selected(false);
-        editing[1] = bank.selected(true);
+        settings = PaletteBankSettings.open(activity, target);
+        java.util.Arrays.fill(editing, PaletteBank.ORIGINAL);
         restore(state);
 
         LinearLayout strip = ColorSettingsStyle.segmentTrack(activity, night);
@@ -79,9 +70,10 @@ final class PaletteBankControls {
             chip.setTextSize(13);
             chip.setFocusable(true);
             chip.setOnClickListener(v -> {
-                if (slot == selection()) return;
+                if (slot == selection() || (slot != PaletteBank.ORIGINAL && !settings.current().autoContrast(this.light))) return;
                 finishEditing.run();
-                editing[side(light)] = slot;
+                settings.flush();
+                editing[side(this.light)] = slot;
                 refresh();
                 onChange.run();
             });
@@ -99,11 +91,10 @@ final class PaletteBankControls {
         autoContrast.setOnClickListener(v -> {
             finishEditing.run();
             boolean enable = autoContrast.isChecked();
-            boolean group = this.light;
-            persist(bank.withAutoContrast(group, enable), () -> {
-                if (enable) editing[side(group)] = PaletteBank.ORIGINAL;
-                onChange.run();
-            });
+            settings.update(settings.current().withAutoContrast(this.light, enable), true);
+            if (!enable) editing[side(this.light)] = PaletteBank.ORIGINAL;
+            refresh();
+            onChange.run();
         });
         autoRow.addView(autoContrast, new LinearLayout.LayoutParams(0, -2, 1));
         TextView help = new TextView(activity);
@@ -128,111 +119,83 @@ final class PaletteBankControls {
         editActions = new LinearLayout(activity);
         action(editActions, R.string.settings_palette_builtins, false, this::presets);
         action(editActions, R.string.settings_palette_random, false,
-                () -> useMix(PaletteMix.random(target, light, random)));
+                () -> useMix(PaletteMix.random(target, this.light, random)));
 
-        commitActions = new LinearLayout(activity);
-        save = action(commitActions, R.string.settings_palette_save_slot, false, () -> commit(false));
-        apply = action(commitActions, R.string.settings_palette_use, true, () -> commit(true));
         refresh();
     }
 
     int direction(int fallback) {
         PaletteBank.Palette palette = preview();
-        return palette == null ? bank.primaryDirection(light, fallback) : palette.directionOr(fallback);
+        return palette == null ? settings.current().primaryDirection(light, fallback) : palette.directionOr(fallback);
     }
 
     void setDirection(int direction) {
-        if (saving) return;
-        if (editingSlot()) {
-            setDraft(preview().withDirection(direction));
-            onChange.run();
-        } else {
-            persist(bank.withPrimaryDirection(light, direction), onChange);
-        }
+        PaletteBank bank = settings.current();
+        PaletteBank.Palette palette = preview();
+        PaletteBank updated = palette == null ? bank.withPrimaryDirection(light, direction)
+                : bank.withSlot(light, selection(), palette.withDirection(direction));
+        settings.update(updated, true);
+        onChange.run();
     }
 
     void addActions(LinearLayout card) {
         addRow(card, editActions);
-        addRow(card, commitActions);
+    }
+
+    void flush() {
+        settings.flush();
     }
 
     void reload() {
-        if (saving) return;
-        bank = PaletteBank.read(activity.getContentResolver(), target);
+        settings.reload();
         refresh();
     }
 
     void setPreviewBackground(boolean light) {
+        if (this.light == light) return;
+        settings.flush();
         this.light = light;
         refresh();
     }
 
     PaletteBank.Palette preview() {
         int slot = selection();
-        if (slot == PaletteBank.ORIGINAL) return null;
-        PaletteBank.Palette draft = drafts[side(light)][slot];
-        return draft == null ? bank.slot(light, slot) : draft;
+        return slot == PaletteBank.ORIGINAL ? null : settings.current().slot(light, slot);
     }
 
     boolean editingSlot() {
         return selection() != PaletteBank.ORIGINAL;
     }
 
-    void setDraft(PaletteBank.Palette palette) {
-        int slot = selection();
-        drafts[side(light)][slot] = bank.slot(light, slot).equals(palette) ? null : palette;
-        refresh();
+    void setBackupColors(PaletteBank.Palette palette) {
+        if (!editingSlot()) return;
+        settings.update(settings.current().withSlot(light, selection(), palette), false);
     }
 
     void editColor(int index, int color) {
         PaletteBank.Palette palette = preview();
+        if (palette == null) return;
         if (gradientClock) {
             int[] stops = palette.gradientColors();
             stops[index == 0 ? 0 : stops.length - 1] = color;
-            setDraft(palette.withGradient(stops[0], stops[stops.length - 1]));
+            setBackupColors(palette.withGradient(stops[0], stops[stops.length - 1]));
         } else {
             int[] colors = palette.toArray();
             colors[index] = color;
             if (target == PaletteBank.Target.CLOCK) palette = palette.withGradient(palette.gradientColors());
-            setDraft(palette.withColors(colors));
+            setBackupColors(palette.withColors(colors));
         }
     }
 
     void saveState(Bundle outState) {
-        Bundle state = new Bundle();
-        state.putIntArray("editing", editing);
-        PaletteBank working = bank;
-        int changed = 0;
-        for (int group = 0; group < drafts.length; group++) {
-            for (int slot = 0; slot < PaletteBank.SLOT_COUNT; slot++) {
-                PaletteBank.Palette draft = drafts[group][slot];
-                if (draft == null) continue;
-                changed |= 1 << (group * PaletteBank.SLOT_COUNT + slot);
-                working = working.withSlot(group == 1, slot, draft);
-            }
-        }
-        if (changed != 0) {
-            state.putInt("changed", changed);
-            state.putString("working", working.encode());
-        }
-        outState.putBundle(STATE, state);
+        outState.putIntArray(STATE, editing.clone());
     }
 
     private void restore(Bundle outState) {
-        Bundle state = outState == null ? null : outState.getBundle(STATE);
-        if (state == null) return;
-        int[] values = state.getIntArray("editing");
-        if (values != null) System.arraycopy(values, 0, editing, 0, editing.length);
-        int changed = state.getInt("changed");
-        if (changed == 0) return;
-        PaletteBank working = PaletteBank.decode(target, state.getString("working"));
-        for (int group = 0; group < drafts.length; group++) {
-            for (int slot = 0; slot < PaletteBank.SLOT_COUNT; slot++) {
-                if ((changed & (1 << (group * PaletteBank.SLOT_COUNT + slot))) != 0) {
-                    PaletteBank.Palette draft = working.slot(group == 1, slot);
-                    if (!bank.slot(group == 1, slot).equals(draft)) drafts[group][slot] = draft;
-                }
-            }
+        int[] values = outState == null ? null : outState.getIntArray(STATE);
+        if (values == null || values.length != editing.length) return;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] >= PaletteBank.ORIGINAL && values[i] < PaletteBank.SLOT_COUNT) editing[i] = values[i];
         }
     }
 
@@ -244,7 +207,10 @@ final class PaletteBankControls {
 
     private void useMix(PaletteBank.Palette mix) {
         finishEditing.run();
-        setDraft(mixColors(preview(), mix));
+        PaletteBank.Palette current = preview();
+        if (current == null) return;
+        setBackupColors(mixColors(current, mix));
+        settings.flush();
         onChange.run();
     }
 
@@ -306,7 +272,14 @@ final class PaletteBankControls {
         preview.setTextColor(lightBackground ? 0xFF251D36 : 0xFFEAE6F8);
         preview.setBackground(ColorSettingsStyle.previewGlow(activity, lightBackground));
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        preview.setTextSize(20);
+        preview.setIncludeFontPadding(false);
+        if (target == PaletteBank.Target.CLOCK) {
+            preview.setMaxLines(1);
+            preview.setHorizontallyScrolling(false);
+            preview.setAutoSizeTextTypeUniformWithConfiguration(16, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        } else {
+            preview.setTextSize(20);
+        }
         if (batteryLevels != null) {
             SpannableStringBuilder sample = new SpannableStringBuilder();
             for (int i = 0; i < batteryLevels.length; i++) {
@@ -340,65 +313,25 @@ final class PaletteBankControls {
         return new int[]{colors.lowThrough(), colors.mediumThrough(), (colors.mediumThrough() + 101) / 2};
     }
 
-    private void commit(boolean activate) {
-        if (saving) return;
-        finishEditing.run();
-        boolean group = light;
-        int slot = selection();
-        PaletteBank.Palette draft = slot == PaletteBank.ORIGINAL ? null : drafts[side(group)][slot];
-        PaletteBank updated = draft == null ? bank : bank.withSlot(group, slot, draft);
-        PaletteBank next = activate ? updated.withSelection(group, slot) : updated;
-        persist(next, () -> {
-            if (draft != null && Objects.equals(draft, drafts[side(group)][slot])) {
-                drafts[side(group)][slot] = null;
-            }
-        });
-    }
-
-    private void persist(PaletteBank next, Runnable onSaved) {
-        if (saving || next.encode().equals(bank.encode())) return;
-        saving = true;
-        refresh();
-        String value = next.encode();
-        SecureSettingWriter.write(activity, target.key, value, new Intent(PaletteBank.ACTION_SET)
-                .putExtra(PaletteBank.EXTRA_TARGET, target.key)
-                .putExtra(ClockSecondsConfig.EXTRA_COLORS, value), ok -> {
-                    saving = false;
-                    if (ok) {
-                        bank = next;
-                        onSaved.run();
-                    } else {
-                        Toast.makeText(activity, R.string.settings_write_failed, Toast.LENGTH_LONG).show();
-                    }
-                    refresh();
-                });
-    }
-
     private void refresh() {
+        boolean automatic = settings.current().autoContrast(light);
+        if (!automatic) editing[side(light)] = PaletteBank.ORIGINAL;
         int selected = selection();
-        int applied = bank.selected(light);
-        autoContrast.setChecked(bank.autoContrast(light));
-        autoContrast.setEnabled(!saving);
+        autoContrast.setChecked(automatic);
         for (int i = 0; i < slots.length; i++) {
             int slot = i - 1;
-            String label = slot == PaletteBank.ORIGINAL ? activity.getString(R.string.settings_palette_original)
+            boolean primary = slot == PaletteBank.ORIGINAL;
+            String label = primary ? activity.getString(R.string.settings_palette_original)
                     : activity.getString(light ? R.string.settings_palette_slot_light
                             : R.string.settings_palette_slot_dark, slot + 1);
-            slots[i].setText(slot == applied ? label + " ✓" : label);
-            slots[i].setContentDescription(slot == applied
-                    ? activity.getString(R.string.settings_palette_active, label) : label);
+            slots[i].setText(label);
+            boolean enabled = primary || automatic;
+            slots[i].setEnabled(enabled);
+            slots[i].setFocusable(enabled);
+            slots[i].setAlpha(enabled ? 1f : 0.45f);
             ColorSettingsStyle.segment(slots[i], night, slot == selected);
         }
-        boolean alternate = selected != PaletteBank.ORIGINAL;
-        boolean changed = alternate && drafts[side(light)][selected] != null;
-        editActions.setVisibility(alternate ? View.VISIBLE : View.GONE);
-        save.setVisibility(changed && selected != applied ? View.VISIBLE : View.GONE);
-        save.setEnabled(!saving);
-        apply.setVisibility(selected != applied || changed ? View.VISIBLE : View.GONE);
-        apply.setEnabled(!saving);
-        apply.setText(!alternate ? R.string.settings_palette_use_original
-                : changed ? R.string.settings_palette_save_apply : R.string.settings_palette_use);
-        commitActions.setVisibility(apply.getVisibility());
+        editActions.setVisibility(selected == PaletteBank.ORIGINAL ? View.GONE : View.VISIBLE);
     }
 
     private void addRow(LinearLayout parent, LinearLayout row) {
@@ -420,7 +353,7 @@ final class PaletteBankControls {
     }
 
     private int selection() {
-        return editing[side(light)];
+        return settings.current().autoContrast(light) ? editing[side(light)] : PaletteBank.ORIGINAL;
     }
 
     private static int side(boolean light) {

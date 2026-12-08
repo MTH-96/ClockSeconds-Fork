@@ -292,13 +292,10 @@ public class SettingsPreviewClock extends TextView {
             return;
         }
         final Paint.FontMetricsInt fm = paint.getFontMetricsInt();
-        float baseline = (getHeight() - (fm.descent - fm.ascent)) / 2f - fm.ascent;
-        if (getLayout() != null) {
-            final int lb = getLayout().getLineBaseline(0);
-            if (lb > 0) {
-                baseline = lb;
-            }
-        }
+        // TextView includes vertical gravity and padding in its baseline.
+        int layoutBaseline = getBaseline();
+        float baseline = layoutBaseline >= 0 ? layoutBaseline
+                : (getHeight() - (fm.descent - fm.ascent)) / 2f - fm.ascent;
         if (mGradShader == null || Math.abs(mGradShaderBand - band) > 0.01f
                 || mGradShaderDir != mGradDir) {
             final float sx0 = (getWidth() - band) / 2f + mGradShift;

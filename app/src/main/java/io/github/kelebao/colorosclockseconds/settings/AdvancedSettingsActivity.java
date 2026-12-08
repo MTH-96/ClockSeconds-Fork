@@ -347,6 +347,10 @@ public class AdvancedSettingsActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (mPaletteBank != null) {
+            endHexEditing();
+            mPaletteBank.flush();
+        }
         super.onPause();
         if (mPreviewClock != null) {
             mPreviewClock.setAutoTick(false);
@@ -1144,7 +1148,9 @@ public class AdvancedSettingsActivity extends Activity {
                 // U-20261118 (5): dragging a slider ends hex editing so the box follows the slider.
                 endHexEditing();
             }
-            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {
+                mPaletteBank.flush();
+            }
         };
         mHueSlider.setOnSeekBarChangeListener(l);
         mSatSlider.setOnSeekBarChangeListener(l);
@@ -2001,7 +2007,7 @@ public class AdvancedSettingsActivity extends Activity {
             int end = grad[grad.length - 1] == ClockSecondsConfig.GRADIENT_COLOR_AUTO
                     ? palette.at(palette.size() - 1) : grad[grad.length - 1];
             PaletteBank.Palette draft = palette.withGradient(start, end);
-            mPaletteBank.setDraft(dir >= 0 && dir < ClockSecondsConfig.GRADIENT_DIRECTION_COUNT
+            mPaletteBank.setBackupColors(dir >= 0 && dir < ClockSecondsConfig.GRADIENT_DIRECTION_COUNT
                     ? draft.withDirection(dir) : draft);
             refreshPaletteEditor();
             return;
@@ -2030,7 +2036,7 @@ public class AdvancedSettingsActivity extends Activity {
             for (int i = 0; i < Math.min(values.length, colors.length); i++) {
                 if (colors[i] != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) values[i] = colors[i];
             }
-            mPaletteBank.setDraft(palette.withGradient(palette.gradientColors()).withColors(values));
+            mPaletteBank.setBackupColors(palette.withGradient(palette.gradientColors()).withColors(values));
             refreshPaletteEditor();
             return;
         }
@@ -2415,7 +2421,7 @@ public class AdvancedSettingsActivity extends Activity {
     // ---------------- ④ 渐变方向（t20：方向选择已迁入调色盘卡，此处仅状态刷新与写键） ----------------
 
     private void refreshDirectionRow() {
-        if (mDirectionRow != null) mDirectionRow.select(editorDirection(), 0);
+        if (mDirectionRow != null) mDirectionRow.select(editorDirection(), 0, ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
     }
 
     private int editorDirection() {
@@ -2430,14 +2436,8 @@ public class AdvancedSettingsActivity extends Activity {
             mPaletteBank.setDirection(dir);
             return;
         }
-        PaletteBank bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
-                .withPrimaryDirection(mLightMode, dir);
-        String value = bank.encode();
-        SecureSettingWriter.write(this, PaletteBank.Target.CLOCK.key, value, new Intent(PaletteBank.ACTION_SET)
-                .putExtra(PaletteBank.EXTRA_TARGET, PaletteBank.Target.CLOCK.key)
-                .putExtra(ClockSecondsConfig.EXTRA_COLORS, value), ok -> {
-                    if (!ok) toastWriteFailed();
-                });
+        PaletteBankSettings settings = PaletteBankSettings.open(this, PaletteBank.Target.CLOCK);
+        settings.update(settings.current().withPrimaryDirection(mLightMode, dir), true);
     }
 
     // ==================================================================
