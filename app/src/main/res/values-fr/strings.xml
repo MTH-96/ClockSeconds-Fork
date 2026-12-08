@@ -287,6 +287,7 @@ Code source de ce module : MIT © kelebao</string>
     <string name="settings_notification_icons">Apply clock colors to system icons</string>
     <string name="settings_notification_shared_palette">Shared clock palette</string>
     <string name="settings_notification_shared_palette_desc">Les modifications ici mettent aussi à jour les couleurs partagées de l’horloge.</string>
+    <string name="settings_notification_follow_preview">Les couleurs suivent celles de l’horloge. Changez d’onglet pour l’aperçu et modifiez les couleurs sur la page de l’horloge.</string>
     <string name="settings_outline">Text outline</string>
     <string name="settings_outline_mode">Outline color · %1$s</string>
     <string name="settings_outline_auto">Auto</string>

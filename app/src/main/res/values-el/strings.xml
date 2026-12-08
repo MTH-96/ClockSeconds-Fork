@@ -287,6 +287,7 @@
     <string name="settings_notification_icons">Apply clock colors to system icons</string>
     <string name="settings_notification_shared_palette">Shared clock palette</string>
     <string name="settings_notification_shared_palette_desc">Οι αλλαγές εδώ ενημερώνουν και τα κοινά χρώματα του ρολογιού.</string>
+    <string name="settings_notification_follow_preview">Χρησιμοποιούνται τα χρώματα του ρολογιού. Αλλάξτε καρτέλα για προεπισκόπηση. Ρυθμίστε τα χρώματα στη σελίδα του ρολογιού.</string>
     <string name="settings_outline">Text outline</string>
     <string name="settings_outline_mode">Outline color · %1$s</string>
     <string name="settings_outline_auto">Αυτόματα</string>

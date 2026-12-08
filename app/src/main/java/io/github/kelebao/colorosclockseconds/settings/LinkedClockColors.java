@@ -54,14 +54,24 @@ final class LinkedClockColors {
     }
 
     void setColor(boolean gradient, boolean light, int index, int color) {
+        queueColor(gradient, light, index, gradient ? ClockSecondsConfig.encodeGradientColor(color) : color);
+        schedule(gradient);
+    }
+
+    void applyPreset(boolean gradient, boolean light, int[] colors) {
+        for (int i = 0; i < colors.length; i++) queueColor(gradient, light, i, colors[i]);
+        schedule(gradient);
+        flush();
+    }
+
+    private void queueColor(boolean gradient, boolean light, int index, int color) {
         if (gradient) {
             int stop = index == 0 ? 0 : ClockSecondsConfig.GRADIENT_STOP_COUNT - 1;
             String key = light ? ClockSecondsConfig.gradientStopLightKey(stop)
                     : ClockSecondsConfig.gradientStopKey(stop);
             String action = light ? ClockSecondsConfig.ACTION_SET_GRADIENT_LIGHT_COLOR
                     : ClockSecondsConfig.ACTION_SET_GRADIENT_COLOR;
-            int encoded = ClockSecondsConfig.encodeGradientColor(color);
-            putColor(key, action, stop, encoded);
+            putColor(key, action, stop, color);
         } else {
             String key = light ? ClockSecondsConfig.digitLightKey(index)
                     : ClockSecondsConfig.DIGIT_COLOR_KEYS[index];
@@ -69,6 +79,9 @@ final class LinkedClockColors {
                     : ClockSecondsConfig.ACTION_SET_DIGIT_COLOR;
             putColor(key, action, index, color);
         }
+    }
+
+    private void schedule(boolean gradient) {
         int enabled = gradient ? 1 : 0;
         if (intValue(ClockSecondsConfig.GRADIENT_ENABLED_KEY, 0) != enabled) {
             pending.put(ClockSecondsConfig.GRADIENT_ENABLED_KEY, new Edit(enabled,

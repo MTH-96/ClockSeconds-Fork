@@ -287,6 +287,7 @@ Kode sumber modul ini: MIT © kelebao</string>
     <string name="settings_notification_icons">Apply clock colors to system icons</string>
     <string name="settings_notification_shared_palette">Shared clock palette</string>
     <string name="settings_notification_shared_palette_desc">Perubahan di sini juga memperbarui warna jam bersama.</string>
+    <string name="settings_notification_follow_preview">Warna mengikuti jam. Ganti tab untuk melihat pratinjau dan ubah warna di halaman jam.</string>
     <string name="settings_outline">Text outline</string>
     <string name="settings_outline_mode">Outline color · %1$s</string>
     <string name="settings_outline_auto">Otomatis</string>

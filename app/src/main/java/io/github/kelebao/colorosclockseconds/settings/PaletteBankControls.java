@@ -43,10 +43,12 @@ final class PaletteBankControls {
     private final TextView[] slots = new TextView[1 + PaletteBank.SLOT_COUNT];
     private final LinearLayout editActions;
     private final Switch autoContrast;
+    private final TextView contrastHelp;
     private final Random random = new Random();
     private final int[] editing = new int[2];
     private final PaletteBankSettings settings;
     private boolean light;
+    private boolean editable = true;
 
     PaletteBankControls(Activity activity, LinearLayout card, boolean night, boolean light,
                         PaletteBank.Target target, boolean gradientClock, Bundle state,
@@ -98,6 +100,7 @@ final class PaletteBankControls {
         });
         autoRow.addView(autoContrast, new LinearLayout.LayoutParams(0, -2, 1));
         TextView help = new TextView(activity);
+        contrastHelp = help;
         help.setText("?");
         help.setTextSize(13);
         help.setGravity(Gravity.CENTER);
@@ -130,6 +133,7 @@ final class PaletteBankControls {
     }
 
     void setDirection(int direction) {
+        if (!editable) return;
         PaletteBank bank = settings.current();
         PaletteBank.Palette palette = preview();
         PaletteBank updated = palette == null ? bank.withPrimaryDirection(light, direction)
@@ -140,6 +144,12 @@ final class PaletteBankControls {
 
     void addActions(LinearLayout card) {
         addRow(card, editActions);
+    }
+
+    void setEditable(boolean editable) {
+        if (this.editable == editable) return;
+        this.editable = editable;
+        refresh();
     }
 
     void flush() {
@@ -318,6 +328,9 @@ final class PaletteBankControls {
         if (!automatic) editing[side(light)] = PaletteBank.ORIGINAL;
         int selected = selection();
         autoContrast.setChecked(automatic);
+        autoContrast.setEnabled(editable);
+        contrastHelp.setEnabled(editable);
+        contrastHelp.setFocusable(editable);
         for (int i = 0; i < slots.length; i++) {
             int slot = i - 1;
             boolean primary = slot == PaletteBank.ORIGINAL;
@@ -325,7 +338,7 @@ final class PaletteBankControls {
                     : activity.getString(light ? R.string.settings_palette_slot_light
                             : R.string.settings_palette_slot_dark, slot + 1);
             slots[i].setText(label);
-            boolean enabled = primary || automatic;
+            boolean enabled = editable && (primary || automatic);
             slots[i].setEnabled(enabled);
             slots[i].setFocusable(enabled);
             slots[i].setAlpha(enabled ? 1f : 0.45f);
@@ -353,7 +366,7 @@ final class PaletteBankControls {
     }
 
     private int selection() {
-        return settings.current().autoContrast(light) ? editing[side(light)] : PaletteBank.ORIGINAL;
+        return editable && settings.current().autoContrast(light) ? editing[side(light)] : PaletteBank.ORIGINAL;
     }
 
     private static int side(boolean light) {

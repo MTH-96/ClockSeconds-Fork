@@ -287,6 +287,7 @@
     <string name="settings_notification_icons">Apply clock colors to system icons</string>
     <string name="settings_notification_shared_palette">Shared clock palette</string>
     <string name="settings_notification_shared_palette_desc">여기서 변경하면 공유 시계 색상도 업데이트됩니다.</string>
+    <string name="settings_notification_follow_preview">시계 배색을 따릅니다. 탭을 바꿔 미리 보고, 색상은 시계 설정에서 변경하세요.</string>
     <string name="settings_outline">Text outline</string>
     <string name="settings_outline_mode">Outline color · %1$s</string>
     <string name="settings_outline_auto">자동</string>

@@ -6,8 +6,8 @@ import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.DashPathEffect;
@@ -37,6 +37,7 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
 
 import io.github.kelebao.colorosclockseconds.HsvPickerView;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
@@ -830,7 +831,7 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     /** 预设条插值（ARGB 线性，仅 UI 用）。 */
-    private static int lerpPreviewColor(int from, int to, float t) {
+    static int lerpPreviewColor(int from, int to, float t) {
         int a = (int) (android.graphics.Color.alpha(from)
                 + (android.graphics.Color.alpha(to) - android.graphics.Color.alpha(from)) * t);
         int r = (int) (android.graphics.Color.red(from)
@@ -1418,18 +1419,26 @@ public class AdvancedSettingsActivity extends Activity {
         final int[] colors;
         /** 渐变色标（可空，t36② 起 2 色：[起点, 终点]；旧四色预设读入时取首尾）：单色预设为 null。 */
         final int[] grad;
+        /** A third stop saved by the battery or notification editor. */
+        final Integer middle;
         /** U-20261115⑯：渐变方向 0..9；-1 = 旧预设未记录方向（应用时不改方向）。 */
         final int dir;
         Preset(String name, int[] colors, int[] grad, int dir) {
+            this(name, colors, grad, dir, null);
+        }
+
+        Preset(String name, int[] colors, int[] grad, int dir, Integer middle) {
             this.name = name;
             this.colors = colors;
             this.grad = grad;
             this.dir = dir;
+            this.middle = middle;
         }
-    }
 
-    private SharedPreferences prefs() {
-        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        int[] previewColors() {
+            if (grad == null) return renderDigitColors(colors);
+            return renderGradColors(middle == null ? grad : new int[]{grad[0], middle, grad[1]});
+        }
     }
 
     /** 读取全部预设（JSON 文本，容错解析）。 */
@@ -1459,8 +1468,9 @@ public class AdvancedSettingsActivity extends Activity {
         if (json != null) {
             try {
                 org.json.JSONObject root = new org.json.JSONObject(json);
-                dark = parsePresetList(root.optJSONArray("dark"), ctx);
-                light = parsePresetList(root.optJSONArray("light"), ctx);
+                IntFunction<String> defaultName = index -> ctx.getString(R.string.settings_preset_default_name, index);
+                dark = parsePresetList(root.optJSONArray("dark"), defaultName);
+                light = parsePresetList(root.optJSONArray("light"), defaultName);
             } catch (Throwable ignored) {
                 // 数据损坏：视为空
             }
@@ -1468,7 +1478,7 @@ public class AdvancedSettingsActivity extends Activity {
         return new List[]{dark, light};
     }
 
-    private static List<Preset> parsePresetList(org.json.JSONArray arr, android.content.Context ctx) {
+    static List<Preset> parsePresetList(org.json.JSONArray arr, IntFunction<String> defaultName) {
         List<Preset> list = new ArrayList<>();
         if (arr == null) {
             return list;
@@ -1501,26 +1511,31 @@ public class AdvancedSettingsActivity extends Activity {
                 dir = -1;
             }
             list.add(new Preset(o.optString("name",
-                    ctx.getString(R.string.settings_preset_default_name, i + 1)), colors, grad, dir));
+                    defaultName.apply(i + 1)), colors, grad, dir,
+                    grad != null && o.has("middle") ? o.optInt("middle", ClockSecondsConfig.GRADIENT_COLOR_AUTO) : null));
         }
         return list;
     }
 
     /** t34 F31-3：返回写盘是否成功，供调用方在确认后提示。 */
     private boolean storePresets(List<Preset> dark, List<Preset> light) {
+        return storePresets(this, dark, light);
+    }
+
+    private static boolean storePresets(Context context, List<Preset> dark, List<Preset> light) {
         org.json.JSONObject root = new org.json.JSONObject();
         try {
             root.put("dark", toJsonArray(dark));
             root.put("light", toJsonArray(light));
-            prefs().edit().putString(KEY_PRESETS, root.toString()).commit();   // 同步写盘，返回真实结果
-            return true;
+            return context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit().putString(KEY_PRESETS, root.toString()).commit();
         } catch (Throwable ignored) {
             // JSON 异常：不覆盖旧数据
             return false;
         }
     }
 
-    private org.json.JSONArray toJsonArray(List<Preset> list) {
+    static org.json.JSONArray toJsonArray(List<Preset> list) {
         org.json.JSONArray arr = new org.json.JSONArray();
         for (Preset p : list) {
             org.json.JSONObject o = new org.json.JSONObject();
@@ -1538,6 +1553,7 @@ public class AdvancedSettingsActivity extends Activity {
                         g.put(color);
                     }
                     o.put("grad", g);
+                    if (p.middle != null) o.put("middle", p.middle);
                 }
                 arr.put(o);
             } catch (Throwable ignored) {
@@ -1569,21 +1585,22 @@ public class AdvancedSettingsActivity extends Activity {
                             ClockSecondsConfig.encodeGradientColor(palette.gradientEdge(true))};
             dir = editorDirection();
         }
-        List<Preset>[] all = loadAllPresets();
+        int result = addSharedPreset(this, light, colors, grad, dir);
+        if (result == R.string.settings_preset_saved) rebuildPresetRows();
+        toast(result);
+    }
+
+    static int addSharedPreset(Context context, boolean light, int[] colors, int[] gradient, int direction) {
+        seedDefaultPresetsIfNeeded(context);
+        List<Preset>[] all = loadPresets(context);
         List<Preset> group = light ? all[1] : all[0];
-        if (group.size() >= MAX_PRESETS) {
-            Toast.makeText(this, R.string.settings_preset_full, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String name = getString(R.string.settings_preset_default_name, group.size() + 1);
-        group.add(new Preset(name, colors.clone(), grad, dir));
-        // t34 F31-3：写盘确认成功后才提示，避免假成功。
-        if (storePresets(all[0], all[1])) {
-            rebuildPresetRows();
-            Toast.makeText(this, R.string.settings_preset_saved, Toast.LENGTH_SHORT).show();
-        } else {
-            Toast.makeText(this, R.string.settings_preset_save_failed, Toast.LENGTH_SHORT).show();
-        }
+        if (group.size() >= MAX_PRESETS) return R.string.settings_preset_full;
+        String name = context.getString(R.string.settings_preset_default_name, group.size() + 1);
+        int[] edges = gradient == null ? null : new int[]{gradient[0], gradient[gradient.length - 1]};
+        Integer middle = gradient != null && gradient.length == 3 ? gradient[1] : null;
+        group.add(new Preset(name, colors.clone(), edges, direction, middle));
+        return storePresets(context, all[0], all[1])
+                ? R.string.settings_preset_saved : R.string.settings_preset_save_failed;
     }
 
     private void buildPresetCard(LinearLayout card) {
@@ -1701,9 +1718,7 @@ public class AdvancedSettingsActivity extends Activity {
             // f12-2 重修（t18）：改用单 View 自绘等分色条——多 swatch 方案在真机上
             // 只渲染首段（其余空心），自绘 onSizeChanged 后按实际宽等分，必定铺满。
             // AUTO 色标按首尾插值回落（-1 直接 setColor 会变白/透明）。
-            int[] renderColors = p.grad != null ? renderGradColors(p.grad)
-                    : renderDigitColors(p.colors);
-            box.addView(presetBarView(renderColors, p.grad != null, p.dir));
+            box.addView(presetBarView(this, p));
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     dp(48), dp(30));
             blp.leftMargin = dp(4);
@@ -1785,12 +1800,12 @@ public class AdvancedSettingsActivity extends Activity {
         for (int i = 0; i < n; i++) {
             if (grad[i] != ClockSecondsConfig.GRADIENT_COLOR_AUTO
                     && grad[i] != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {   // U-20261116x：FOLLOW(0) 按 AUTO 插值（0 直接 setColor = 透明）
-                out[i] = grad[i];
+                out[i] = ClockSecondsConfig.decodeGradientColor(grad[i]);
                 continue;
             }
             // 首尾实色之间插值；两端都 AUTO 时用默认红→紫（与预览语义一致）
-            int from = first >= 0 ? grad[first] : 0xFFF44336;
-            int to = last >= 0 ? grad[last] : 0xFF7C5CE0;
+            int from = first >= 0 ? ClockSecondsConfig.decodeGradientColor(grad[first]) : 0xFFF44336;
+            int to = last >= 0 ? ClockSecondsConfig.decodeGradientColor(grad[last]) : 0xFF7C5CE0;
             float t = last > first ? (float) (i - first) / (last - first) : 0f;
             out[i] = lerpPreviewColor(from, to, t);
         }
@@ -1822,8 +1837,11 @@ public class AdvancedSettingsActivity extends Activity {
      * 替代旧多 swatch 方案（真机只渲染首段）。
      * U-20261115⑮：渐变预设（grad!=null）改为横向 LinearGradient 平滑渐变，不再画两段硬色块。
      */
-    private View presetBarView(final int[] colors, final boolean gradient, final int dir) {
-        View bar = new View(this) {
+    static View presetBarView(Context context, Preset preset) {
+        int[] colors = preset.previewColors();
+        boolean gradient = preset.grad != null;
+        int dir = preset.dir;
+        View bar = new View(context) {
             @Override protected void onDraw(Canvas canvas) {
                 super.onDraw(canvas);
                 Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2094,9 +2112,7 @@ public class AdvancedSettingsActivity extends Activity {
         box.setOrientation(LinearLayout.HORIZONTAL);
         // 渐变预设画 4 段色标长条（R3 图样式）；旧预设按 6 位逐位色块。
         // f12-2 重修（t18）：与横滑 chip 同样改单 View 自绘等分色条，保证满宽铺满。
-        int[] renderColors = p.grad != null ? renderGradColors(p.grad)
-                : renderDigitColors(p.colors);
-        box.addView(presetBarView(renderColors, p.grad != null, p.dir));
+        box.addView(presetBarView(this, p));
         GradientDrawable bb = new GradientDrawable();
         bb.setCornerRadius(dp(11));
         bb.setStroke(dp(1.5f), accent());
@@ -2255,7 +2271,7 @@ public class AdvancedSettingsActivity extends Activity {
                         return;   // 二次校验
                     }
                     Preset old = g.get(index);
-                    g.set(index, new Preset(name, old.colors, old.grad, old.dir));
+                    g.set(index, new Preset(name, old.colors, old.grad, old.dir, old.middle));
                     if (storePresets(fresh[0], fresh[1])) {
                         rebuildPresetRows();
                         toast(R.string.settings_preset_saved);

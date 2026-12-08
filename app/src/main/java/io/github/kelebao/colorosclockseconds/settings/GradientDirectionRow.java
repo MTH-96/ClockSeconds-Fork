@@ -109,6 +109,16 @@ final class GradientDirectionRow extends LinearLayout {
         });
     }
 
+    void setChoicesEnabled(boolean enabled) {
+        setChoiceEnabled(inherited, enabled);
+        for (Choice choice : chips) setChoiceEnabled(choice, enabled);
+    }
+
+    private static void setChoiceEnabled(Choice choice, boolean enabled) {
+        choice.container().setEnabled(enabled);
+        choice.container().setFocusable(enabled);
+    }
+
     private record Choice(LinearLayout container, TextView label, EffectSample sample) {}
 
     private Choice addChoice(LinearLayout row, int direction, IntConsumer chooseDirection) {

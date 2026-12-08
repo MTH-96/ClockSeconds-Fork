@@ -287,6 +287,7 @@
     <string name="settings_notification_icons">Apply clock colors to system icons</string>
     <string name="settings_notification_shared_palette">Shared clock palette</string>
     <string name="settings_notification_shared_palette_desc">การแก้ไขที่นี่ยังอัปเดตสีร่วมของนาฬิกาด้วย</string>
+    <string name="settings_notification_follow_preview">ใช้สีตามนาฬิกา สลับแท็บเพื่อดูตัวอย่างและแก้ไขสีในหน้าการตั้งค่านาฬิกา</string>
     <string name="settings_outline">Text outline</string>
     <string name="settings_outline_mode">Outline color · %1$s</string>
     <string name="settings_outline_auto">อัตโนมัติ</string>

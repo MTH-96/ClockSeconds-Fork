@@ -287,6 +287,7 @@
     <string name="settings_notification_icons">Apply clock colors to system icons</string>
     <string name="settings_notification_shared_palette">Shared clock palette</string>
     <string name="settings_notification_shared_palette_desc">Зміни тут також оновлюють спільні кольори годинника.</string>
+    <string name="settings_notification_follow_preview">Використовуються кольори годинника. Перемикайте вкладки для попереднього перегляду, а кольори змінюйте на сторінці годинника.</string>
     <string name="settings_outline">Text outline</string>
     <string name="settings_outline_mode">Outline color · %1$s</string>
     <string name="settings_outline_auto">Авто</string>

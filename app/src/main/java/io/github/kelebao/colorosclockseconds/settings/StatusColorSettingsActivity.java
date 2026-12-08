@@ -25,6 +25,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -32,6 +33,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
 
 import io.github.kelebao.colorosclockseconds.BatteryColors;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
@@ -86,6 +88,8 @@ public final class StatusColorSettingsActivity extends Activity {
     private TextView lightTab;
     private OutlineControls outlineControls;
     private PaletteBankControls paletteBank;
+    private LinearLayout savedPresets;
+    private TextView savePreset;
 
 
     @Override
@@ -134,6 +138,7 @@ public final class StatusColorSettingsActivity extends Activity {
         outlineControls = new OutlineControls(this, content, night, lightPreview, batteryPage
                 ? OutlineStyle.Target.BATTERY : OutlineStyle.Target.NOTIFICATION, state, this::renderOutline);
         buildColorPalette(content, state);
+        buildSavedPresets(content);
         onPaletteChanged();
         renderOutline();
         setContentView(root);
@@ -292,7 +297,7 @@ public final class StatusColorSettingsActivity extends Activity {
                     getPreferences(MODE_PRIVATE).edit().putInt("battery_mono", monoMode).apply();
                 }
                 flushBattery();
-                refreshBattery();
+                onPaletteChanged();
             });
             card.addView(batteryColor);
 
@@ -304,7 +309,7 @@ public final class StatusColorSettingsActivity extends Activity {
                 colorEditor.finishEditing();
                 adaptive = batteryAdaptive.isChecked();
                 flushBattery();
-                refreshBattery();
+                onPaletteChanged();
             });
             card.addView(batteryAdaptive);
         } else {
@@ -397,17 +402,22 @@ public final class StatusColorSettingsActivity extends Activity {
         colorEditor = new PaletteColorEditor(this, night, this::pickColor);
         colorTargets.addView(colorEditor);
         directionRow = new GradientDirectionRow(this, night, direction -> {
+            if (isFollowingClock()) return;
             colorEditor.finishEditing();
-            if (editsClockDirection()) {
-                PaletteBankSettings clock = PaletteBankSettings.open(this, PaletteBank.Target.CLOCK);
-                clock.update(clock.current().withPrimaryDirection(lightPreview, direction), true);
-                onPaletteChanged();
-            } else {
-                paletteBank.setDirection(direction);
-            }
+            applyPaletteDirection(direction);
         });
         card.addView(directionRow);
         paletteBank.addActions(card);
+    }
+
+    private void applyPaletteDirection(int direction) {
+        if (editsClockDirection()) {
+            PaletteBankSettings clock = PaletteBankSettings.open(this, PaletteBank.Target.CLOCK);
+            clock.update(clock.current().withPrimaryDirection(useLightClockPalette(), direction), true);
+            onPaletteChanged();
+        } else {
+            paletteBank.setDirection(direction);
+        }
     }
 
     private void buildBatteryThresholds(LinearLayout card, Bundle state) {
@@ -431,6 +441,10 @@ public final class StatusColorSettingsActivity extends Activity {
 
     private boolean editsSharedClock() {
         return !paletteBank.editingSlot() && (!batteryPage || mode == BatteryColors.GRADIENT);
+    }
+
+    private boolean isFollowingClock() {
+        return !batteryPage && (shadeClock.isChecked() || statusIcons.isChecked());
     }
 
     private boolean editsClockDirection() {
@@ -459,6 +473,7 @@ public final class StatusColorSettingsActivity extends Activity {
             refreshColorEditor();
             refreshNotification();
         }
+        refreshSavedPresets();
     }
 
     private void refreshBattery() {
@@ -490,10 +505,28 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void refreshColorEditor() {
+        boolean editable = !isFollowingClock();
+        paletteBank.setEditable(editable);
         int[] colors = editorColors();
         colorTargets.setVisibility(colors == null ? View.GONE : View.VISIBLE);
         sharedLabel.setVisibility(editsSharedClock() ? View.VISIBLE : View.GONE);
+        sharedLabel.setText(editable ? R.string.settings_notification_shared_palette_desc
+                : R.string.settings_notification_follow_preview);
         refreshGradientDirection();
+        directionRow.setChoicesEnabled(editable);
+        directionRow.setAlpha(editable ? 1f : 0.45f);
+        colorEditor.setInputEnabled(editable);
+        colorEditor.setAlpha(editable ? 1f : 0.45f);
+        singleSwatchRow.setAlpha(editable ? 1f : 0.45f);
+        gradientSwatchRow.setAlpha(editable ? 1f : 0.45f);
+        for (TextView swatch : swatches) {
+            swatch.setEnabled(editable);
+            swatch.setFocusable(editable);
+        }
+        for (GradientStopSwatch stop : stops) {
+            stop.setEnabled(editable);
+            stop.setFocusable(editable);
+        }
         if (colors == null) return;
         range = Math.min(range, colors.length - 1);
         colorEditor.setColor(colors[range]);
@@ -501,6 +534,7 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void pickColor(int color) {
+        if (isFollowingClock()) return;
         if (paletteBank.editingSlot()) {
             paletteBank.editColor(range, color);
         } else if (editsSharedClock()) {
@@ -516,7 +550,7 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void selectSwatch(int index) {
-        if (range == index) return;
+        if (isFollowingClock() || range == index) return;
         colorEditor.finishEditing();
         range = index;
         refreshColorEditor();
@@ -541,7 +575,7 @@ public final class StatusColorSettingsActivity extends Activity {
                         : i == colors.length - 1 ? getString(R.string.settings_gradient_end)
                         : getString(R.string.settings_palette_color_number, i + 1);
                 stop.setContentDescription(name + " " + PaletteColorEditor.hexRgb(color));
-                stop.showColor(color, range == i);
+                stop.showColor(color, !isFollowingClock() && range == i);
             }
             return;
         }
@@ -559,6 +593,126 @@ public final class StatusColorSettingsActivity extends Activity {
             swatch.setContentDescription(name + " " + PaletteColorEditor.hexRgb(colors[i]));
             ColorSettingsStyle.segment(swatch, night, range == i);
         }
+    }
+
+    private void buildSavedPresets(LinearLayout content) {
+        LinearLayout card = card(content);
+        addHeading(card, R.string.settings_preset_title);
+        savePreset = label(getString(R.string.settings_preset_save), 13);
+        ColorSettingsStyle.action(savePreset, night, false);
+        savePreset.setMinHeight(dp(44));
+        savePreset.setOnClickListener(v -> saveCurrentPreset());
+        card.addView(savePreset);
+        savedPresets = column();
+        card.addView(savedPresets);
+        AdvancedSettingsActivity.seedDefaultPresetsIfNeeded(this);
+    }
+
+    private void refreshSavedPresets() {
+        savedPresets.removeAllViews();
+        boolean editable = !isFollowingClock() && editorColors() != null;
+        savePreset.setEnabled(editable);
+        savePreset.setAlpha(editable ? 1f : 0.45f);
+        List<AdvancedSettingsActivity.Preset>[] groups = AdvancedSettingsActivity.loadPresets(this);
+        addPresetGroup(groups[0], false, editable);
+        addPresetGroup(groups[1], true, editable);
+    }
+
+    private void addPresetGroup(List<AdvancedSettingsActivity.Preset> presets, boolean light, boolean editable) {
+        LinearLayout chips = new LinearLayout(this);
+        int count = 0;
+        for (int i = presets.size() - 1; i >= 0; i--) {
+            AdvancedSettingsActivity.Preset preset = presets.get(i);
+            if ((preset.grad != null) != gradientPage) continue;
+            count++;
+            LinearLayout chip = column();
+            chip.setGravity(Gravity.CENTER_HORIZONTAL);
+            chip.setPadding(dp(4), dp(4), dp(4), dp(4));
+            LinearLayout swatch = new LinearLayout(this);
+            swatch.setBackground(ColorSettingsStyle.round(this, 0x00000000, 9));
+            swatch.setClipToOutline(true);
+            swatch.addView(AdvancedSettingsActivity.presetBarView(this, preset));
+            chip.addView(swatch, new LinearLayout.LayoutParams(dp(60), dp(30)));
+            TextView name = label(preset.name, 11);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setGravity(Gravity.CENTER);
+            chip.addView(name, new LinearLayout.LayoutParams(dp(66), -2));
+            if (editable && light == lightPreview) {
+                chip.setFocusable(true);
+                chip.setOnClickListener(v -> applySavedPreset(preset));
+            }
+            chips.addView(chip);
+        }
+        TextView title = label(getString(light ? R.string.settings_preset_group_light
+                : R.string.settings_preset_group_dark) + " · " + count, 13);
+        title.setPadding(0, dp(10), 0, dp(4));
+        savedPresets.addView(title);
+        if (count != 0) {
+            HorizontalScrollView scroller = new HorizontalScrollView(this);
+            scroller.setHorizontalScrollBarEnabled(false);
+            scroller.addView(chips);
+            savedPresets.addView(scroller);
+        }
+    }
+
+    private void saveCurrentPreset() {
+        if (isFollowingClock()) return;
+        colorEditor.finishEditing();
+        int[] colors = editorColors();
+        if (colors == null) return;
+        int[] gradient = null;
+        int direction = PaletteBank.INHERIT_DIRECTION;
+        if (gradientPage) {
+            gradient = colors.clone();
+            for (int i = 0; i < gradient.length; i++) {
+                gradient[i] = ClockSecondsConfig.encodeGradientColor(gradient[i]);
+            }
+            int clockDirection = iconGradientDirection(true);
+            direction = editsClockDirection() ? clockDirection : paletteBank.direction(clockDirection);
+            colors = editsSharedClock() ? effectiveDigits() : remapPresetColors(colors, swatches.length, false);
+        } else {
+            colors = remapPresetColors(colors, swatches.length, false);
+        }
+        int result = AdvancedSettingsActivity.addSharedPreset(this, lightPreview, colors, gradient, direction);
+        if (result == R.string.settings_preset_saved) refreshSavedPresets();
+        Toast.makeText(this, result, Toast.LENGTH_SHORT).show();
+    }
+
+    private void applySavedPreset(AdvancedSettingsActivity.Preset preset) {
+        if (isFollowingClock()) return;
+        int[] target = editorColors();
+        if (target == null) return;
+        colorEditor.finishEditing();
+        if (editsSharedClock()) {
+            int[] colors = gradientPage ? preset.grad : remapPresetColors(preset.colors, target.length, false);
+            sharedClock.applyPreset(gradientPage, useLightClockPalette(), colors);
+            if (gradientPage && preset.dir >= 0) applyPaletteDirection(preset.dir);
+        } else if (paletteBank.editingSlot()) {
+            int[] colors = remapPresetColors(preset.previewColors(), target.length, gradientPage);
+            PaletteBank.Palette updated = paletteBank.preview().withColors(colors);
+            if (gradientPage && preset.dir >= 0) updated = updated.withDirection(preset.dir);
+            paletteBank.setBackupColors(updated);
+            paletteBank.flush();
+        } else {
+            palettes[adaptive && lightPreview ? 1 : 0] = remapPresetColors(preset.previewColors(), target.length, false);
+            flushBattery();
+        }
+        onPaletteChanged();
+    }
+
+    static int[] remapPresetColors(int[] source, int count, boolean interpolate) {
+        int[] colors = new int[count];
+        for (int i = 0; i < count; i++) {
+            float position = (float) i * (source.length - 1) / (count - 1);
+            if (interpolate) {
+                int left = Math.min((int) position, source.length - 2);
+                colors[i] = AdvancedSettingsActivity.lerpPreviewColor(source[left], source[left + 1], position - left);
+            } else {
+                colors[i] = source[Math.round(position)];
+            }
+        }
+        return colors;
     }
 
     private BatteryColors draft(int low, int medium) {
@@ -638,16 +792,15 @@ public final class StatusColorSettingsActivity extends Activity {
         control.setMinHeight(dp(48));
         control.setOnClickListener(v -> {
             boolean enabled = control.isChecked();
-            refreshColorEditor();
-            refreshNotification();
+            colorEditor.finishEditing();
+            onPaletteChanged();
             control.setEnabled(false);
             SecureSettingWriter.write(this, key, enabled ? "1" : "0", new Intent(action)
                     .putExtra(ClockSecondsConfig.EXTRA_ENABLED, enabled ? 1 : 0), ok -> {
                         if (!ok) {
                             control.setChecked(!enabled);
                             writeFailed();
-                            refreshColorEditor();
-                            refreshNotification();
+                            onPaletteChanged();
                         }
                         control.setEnabled(true);
                     });
