@@ -1,4 +1,6 @@
 package io.github.kelebao.colorosclockseconds.settings;
+import io.github.kelebao.colorosclockseconds.OutlineStyle;
+import io.github.kelebao.colorosclockseconds.PaletteBank;
 import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 
 
@@ -12,8 +14,6 @@ import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Shader;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Drawable;
@@ -38,7 +38,6 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.github.kelebao.colorosclockseconds.BreathSwatchDrawable;
 import io.github.kelebao.colorosclockseconds.HsvPickerView;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.R;
@@ -90,6 +89,8 @@ public class AdvancedSettingsActivity extends Activity {
 
     /** 共享实时预览钟（vc328）：与首页同一个组件，编辑即所见。 */
     private SettingsPreviewClock mPreviewClock;
+    private OutlineControls mOutlineControls;
+    private PaletteBankControls mPaletteBank;
     /** HSV 取色状态机：滑杆/方块盘只负责把触摸换算成进度，写入统一走这里。 */
     private final HsvColorController mHsv = new HsvColorController();
 
@@ -100,7 +101,7 @@ public class AdvancedSettingsActivity extends Activity {
     /** 全量页内容容器：保存/重命名/删除后整体重建。 */
     private LinearLayout mAllWrap;
 
-    private TextView[] mDirPills;
+    private GradientDirectionRow mDirectionRow;
 
     /** 当前调色目标：单色页不用（-1），渐变页 0..3 = ①起点/②中间2/③中间3/④终点（t6）。 */
     private int mGradTarget = -1;
@@ -130,13 +131,7 @@ public class AdvancedSettingsActivity extends Activity {
     private int mSlotTarget;
     private TextView mEditingHex;
     private TextView[] mSlotPills;
-    /** 渐变页四个圆形色标（t6）：wrap（Ripple+选中环）与下方 ①②③④ 小字。 */
-    private FrameLayout[] mStopCircles;
-    private TextView[] mStopLabels;
-    /** 渐变页选中色圆的呼吸涟漪 Drawable（照搬首页起点/终点色点，breathTick 每 50ms 推进相位）。 */
-    private BreathSwatchDrawable mGradBreath;
-    /** 与首页 EDGE_SOLID_RATIO 一致：实心圆占容器比例，外部留白给涟漪扩散。 */
-    private static final float GRAD_SOLID_RATIO = 14f / 24f;
+    private GradientStopSwatch[] mStopCircles;
     /** 渐变页端点预览条：onDraw 实时读键，写入后 invalidate 即刷新。 */
     private final java.util.concurrent.atomic.AtomicInteger mWriteSeq =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -150,19 +145,6 @@ public class AdvancedSettingsActivity extends Activity {
      * 回读窗口结束后清掉，回到以 Secure 为唯一真源。
      */
     private final java.util.HashMap<Integer, Integer> mPendingStopColors = new java.util.HashMap<>();
-
-    /** 照搬首页：选中色圆呼吸涟漪相位推进（每 50ms 一次）。 */
-    private final Runnable breathTick = new Runnable() {
-        @Override
-        public void run() {
-            long now = System.currentTimeMillis();
-            if (mGradBreath != null) {
-                mGradBreath.setPhase((now % BreathSwatchDrawable.RIPPLE_PERIOD_MS)
-                        / (float) BreathSwatchDrawable.RIPPLE_PERIOD_MS);
-            }
-            handler.postDelayed(this, 50L);
-        }
-    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -197,7 +179,7 @@ public class AdvancedSettingsActivity extends Activity {
         } else {
             // 首次进入 / 系统主题切换重建 / 旋转 / 重进：跟随系统模式渲染，
             // 系统切浅色后整页（含自适应下方所有卡片）统一按 night=false 重上色，并同步页签选择。
-            mLightMode = !sysNight;   // night 派生 = !mLightMode（F23-1），浅色系统下高亮「浅色」页签
+            mLightMode = getIntent().getBooleanExtra(KEY_EDIT_LIGHT, !sysNight);
         }
         // t-20seeds：首次使用还没有保存过任何预设时，内置 PHK110 实测的深/浅各 4 套默认预设。
         seedDefaultPresetsIfNeeded(this);
@@ -217,7 +199,7 @@ public class AdvancedSettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(pageBgColor);
-        LinearLayout pageRoot = build();
+        LinearLayout pageRoot = build(savedInstanceState);
         pageRoot.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         scroll.addView(pageRoot);
@@ -275,7 +257,7 @@ public class AdvancedSettingsActivity extends Activity {
         if (mHexInput == null || mHexSyncing) return;
         String raw = mHexInput.getText().toString();
         if (hexDigitCount(raw) != 3) return;
-        Integer parsed = parseHexColor(raw);
+        Integer parsed = PaletteColorEditor.parseHexColor(raw);
         if (parsed != null) applyTargetColor(currentTargetIndex(), parsed);
     }
 
@@ -330,30 +312,32 @@ public class AdvancedSettingsActivity extends Activity {
         super.onResume();
         // 回到页面时（可能刚去改了系统深浅或被系统杀掉重建）强制同步一次：时间与配色。
         if (mPreviewClock != null) {
+            mOutlineControls.reload();
+            mPaletteBank.reload();
+            refreshPaletteEditor();
             mPreviewClock.setAutoTick(true);
             mPreviewClock.refreshNow();
         }
         syncSlidersToColor();
-        if (mGradPage) {
-            handler.removeCallbacks(breathTick);
-            handler.post(breathTick);
-        }
     }
 
     @Override
     protected void onPause() {
+        if (mPaletteBank != null) {
+            endHexEditing();
+            mPaletteBank.flush();
+        }
         super.onPause();
         if (mPreviewClock != null) {
             mPreviewClock.setAutoTick(false);
         }
-        handler.removeCallbacks(breathTick);
     }
 
     // ==================================================================
     // 布局
     // ==================================================================
 
-    private LinearLayout build() {
+    private LinearLayout build(Bundle state) {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(4), dp(18), dp(28));
@@ -382,8 +366,11 @@ public class AdvancedSettingsActivity extends Activity {
         // U-20261118⑬：用户要求卡片底边裁到时间下方，去掉光晕区多余留白；仅底部收窄。
         mergedCard.setPadding(dp(18), dp(18), dp(18), dp(6));
 
+        mOutlineControls = new OutlineControls(this, root, isNight(), mLightMode, OutlineStyle.Target.CLOCK,
+                state, this::refreshOutlinePreview);
+        refreshOutlinePreview();
         root.addView(card());
-        buildPaletteCard((LinearLayout) root.getChildAt(root.getChildCount() - 1));
+        buildPaletteCard((LinearLayout) root.getChildAt(root.getChildCount() - 1), state);
 
         root.addView(card());
         buildPresetCard((LinearLayout) root.getChildAt(root.getChildCount() - 1));
@@ -424,73 +411,9 @@ public class AdvancedSettingsActivity extends Activity {
             return row;
         }
 
-        // U-20261118⑫（02D 全宽下划线）：返回 + 单色/渐变装进一枚铺满整排的一体胶囊；
-        // 选中态改为紫色文字 + 底部指示线，不再用整块紫色胶囊，视觉更轻。
-        LinearLayout pill = new LinearLayout(this);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(isNight() ? 0xFF241D38 : 0xFFFFFFFF);
-        pillBg.setCornerRadius(dp(999));
-        pill.setBackground(pillBg);
-        pill.setClipToOutline(true);
-        pill.setElevation(dp(2));
-
-        TextView back = new TextView(this);
-        back.setText("‹");
-        back.setTextSize(20f);
-        back.setTextColor(text2());
-        back.setGravity(Gravity.CENTER);
-        back.setClickable(true);
-        back.setFocusable(true);
-        back.setOnClickListener(v -> finish());
-        pill.addView(back, new LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.MATCH_PARENT));
-
-        View divider = new View(this);
-        divider.setBackgroundColor(isNight() ? 0x22FFFFFF : 0xFFEDE8F6);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT);
-        pill.addView(divider, dlp);
-
-        pill.addView(fullWidthTab(getString(R.string.settings_tab_mono), !mGradPage,
-                () -> switchPage(false)));
-        pill.addView(fullWidthTab(getString(R.string.settings_tab_gradient), mGradPage,
-                () -> switchPage(true)));
-
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
-        plp.leftMargin = dp(12);
-        plp.rightMargin = dp(12);
-        plp.topMargin = dp(5);
-        plp.bottomMargin = dp(5);
-        row.addView(pill, plp);
-        return row;
-    }
-
-    /** U-20261118⑫（02D）：全宽胶囊内的单个页签，选中态=紫色文字+整条页签下划线（贴胶囊底边）。 */
-    private View fullWidthTab(String label, boolean selected, Runnable onClick) {
-        FrameLayout wrap = new FrameLayout(this);
-        wrap.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        wrap.setClickable(true);
-        wrap.setFocusable(true);
-        wrap.setOnClickListener(v -> onClick.run());
-
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextSize(12f);
-        tv.setGravity(Gravity.CENTER);
-        tv.setTypeface(Typeface.create("sans-serif-medium", selected ? Typeface.BOLD : Typeface.NORMAL));
-        tv.setTextColor(selected ? accent() : text2());
-        wrap.addView(tv, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER));
-
-        View line = new View(this);
-        line.setBackgroundColor(selected ? accent() : 0x00000000);
-        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(2),
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        wrap.addView(line, llp);
-        return wrap;
+        ColorModeTabs tabs = new ColorModeTabs(this, isNight(), accent(), text2(), this::finish, this::switchPage);
+        tabs.select(mGradPage);
+        return tabs;
     }
 
     /** t26⑥：页内单色/渐变切换胶囊（样式沿用 makeTab 的选中态）。 */
@@ -525,6 +448,9 @@ public class AdvancedSettingsActivity extends Activity {
         if (grad == mGradPage) {
             return;
         }
+        endHexEditing();
+        if (mOutlineControls != null) mOutlineControls.finishEditing();
+        mSelfThemeRecreate = true;
         boolean cfgOn = ClockSecondsConfig.isGradientEnabled(getContentResolver());
         if (cfgOn != grad) {
             Intent it = new android.content.Intent(this, getClass());
@@ -692,6 +618,8 @@ public class AdvancedSettingsActivity extends Activity {
         if (mLightMode == light) {
             return;
         }
+        endHexEditing();
+        if (mOutlineControls != null) mOutlineControls.finishEditing();
         mLightMode = light;
         // 页签切换编辑和预览的背景，由当前 Activity 渲染。
         mSelfThemeRecreate = true;
@@ -705,6 +633,8 @@ public class AdvancedSettingsActivity extends Activity {
         outState.putBoolean(KEY_EDIT_LIGHT, mLightMode);
         outState.putInt(KEY_SLOT_TARGET, mSlotTarget);
         outState.putInt(KEY_GRAD_TARGET, mGradTarget);
+        if (mPaletteBank != null) mPaletteBank.saveState(outState);
+        if (mOutlineControls != null) mOutlineControls.saveState(outState);
         // t38④：仅在本次 onSaveInstanceState 是「点页签 recreate」触发时写 true；写完即复位，
         // 使后续任何重建（旋转/系统切换/重进）都回落系统模式。
         outState.putBoolean(KEY_SELF_THEME_RECREATE, mSelfThemeRecreate);
@@ -712,9 +642,6 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     private void refreshAdaptiveUi() {
-        if (mLightTabs != null) {
-            mLightTabs.setVisibility(mAdaptiveColor ? View.VISIBLE : View.GONE);
-        }
         if (mTabDark != null && mTabLight != null) {
             styleTab(mTabDark, !mLightMode);
             styleTab(mTabLight, mLightMode);
@@ -775,11 +702,12 @@ public class AdvancedSettingsActivity extends Activity {
         // 预览状态提供器：与首页 updatePreview 同一套规则（渐变开→整条渐变；否则逐位上色）。
         mPreviewClock.setTimeProvider(now -> {
             CharSequence t = previewTimeText();
-            if (ClockSecondsConfig.isGradientEnabled(getContentResolver())
-                    && ClockSecondsConfig.isHourColorEnabled(getContentResolver())) {
-                mPreviewClock.setGradientDirection(
-                        ClockSecondsConfig.getGradientDirection(getContentResolver()));
-                mPreviewClock.setGradientColors(previewStops());
+            PaletteBank.Palette bank = editingPalette();
+            boolean colorsEnabled = bank != null || ClockSecondsConfig.isHourColorEnabled(getContentResolver());
+            boolean gradient = bank == null ? ClockSecondsConfig.isGradientEnabled(getContentResolver()) : mGradPage;
+            if (gradient && colorsEnabled) {
+                mPreviewClock.setGradientDirection(editorDirection());
+                mPreviewClock.setGradientColors(bank == null ? previewStops() : bank.gradientColors());
                 return t;
             }
             mPreviewClock.clearGradient();
@@ -797,12 +725,11 @@ public class AdvancedSettingsActivity extends Activity {
                 }
                 // U-20261115⑬：生效色解析抽到 effectiveSlotPreviewColor（与模块 effectiveSlotColor
                 // 同语义：epoch+背景亮度门、FOLLOW 位不读副键），单色/渐变两个预览共用。
-                int color = effectiveSlotPreviewColor(slot);
-                if (!ClockSecondsConfig.isHourColorEnabled(getContentResolver())
-                        || color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                int color = bank == null ? effectiveSlotPreviewColor(slot) : bank.at(slot);
+                if (!colorsEnabled || color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
                     continue;
                 }
-                sb.setSpan(new android.text.style.ForegroundColorSpan(previewAdapt(color)),
+                sb.setSpan(new android.text.style.ForegroundColorSpan(bank == null ? previewAdapt(color) : color),
                         i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             return sb;
@@ -927,7 +854,14 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     /** 写入/切页签/应用预设后立即重画预览钟（编辑即所见）。 */
+    private void refreshOutlinePreview() {
+        if (mPreviewClock != null && mOutlineControls != null) {
+            mPreviewClock.setOutlineStyle(mOutlineControls.style(), mLightMode);
+        }
+    }
+
     private void refreshPreview() {
+        refreshOutlinePreview();
         if (mPreviewClock != null) {
             // 取景框（t11）：单色页跟随编辑位，渐变页不显示；颜色随明暗页签
             mPreviewClock.setActiveDigit(mGradPage ? -1 : mSlotTarget);
@@ -964,7 +898,7 @@ public class AdvancedSettingsActivity extends Activity {
         return base;
     }
 
-    private void buildPaletteCard(LinearLayout card) {
+    private void buildPaletteCard(LinearLayout card, Bundle state) {
         // t20③：「+ 保存当前」从「我的预设」标题行移到「调色盘」标题行右侧（两页通用）
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -979,9 +913,10 @@ public class AdvancedSettingsActivity extends Activity {
         spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
         titleRow.addView(spacer);
         titleRow.addView(makePillButton("+ " + getString(R.string.settings_preset_save),
-                v -> saveCurrentColors(mAdaptiveColor && mLightMode)));
+                v -> saveCurrentColors((editingPalette() != null || mAdaptiveColor) && mLightMode)));
         card.addView(titleRow);
-
+        mPaletteBank = new PaletteBankControls(this, card, isNight(), mLightMode,
+                PaletteBank.Target.CLOCK, mGradPage, state, this::endHexEditing, this::refreshPaletteEditor);
 
         // 编辑对象选择：单色页=6 个数字位胶囊；渐变页=①起点/②终点 两个圆形色标（t36② 渐变回 2 色）
         LinearLayout selRow = new LinearLayout(this);
@@ -1001,15 +936,9 @@ public class AdvancedSettingsActivity extends Activity {
         if (mGradPage) {
             // U-20261118⑪：两个端点圆圈在这一行居中、等距分开；删除 ①② 文字标签（编辑行仍保留编号）。
             selRow.setGravity(Gravity.CENTER);
-            mStopCircles = new FrameLayout[GRAD_UI_STOPS];
-            mStopLabels = null;
+            mStopCircles = new GradientStopSwatch[GRAD_UI_STOPS];
             for (int i = 0; i < GRAD_UI_STOPS; i++) {
-                FrameLayout wrap = new FrameLayout(this);
-                BreathSwatchDrawable placeholder = new BreathSwatchDrawable(
-                        isNight() ? 0xFF3A3152 : 0xFFD8D4E8, false, accent(), 0f, GRAD_SOLID_RATIO);
-                wrap.setBackground(placeholder);
-                wrap.setClickable(true);
-                wrap.setFocusable(true);
+                GradientStopSwatch wrap = new GradientStopSwatch(this);
                 final int which = i;
                 wrap.setOnClickListener(v -> {
                     if (mGradTarget == which) {
@@ -1095,9 +1024,9 @@ public class AdvancedSettingsActivity extends Activity {
         // 三条 HSV 滑杆：色相 / 饱和度 / 明度，拖动即把当前选中目标改成对应颜色
         seedController();
         final float[] hsv = {mHsv.getHue(), mHsv.getSat(), mHsv.getVal()};
-        mHueSlider = addHsvSlider(card, 0, mHsv.hueProgress());
-        mSatSlider = addHsvSlider(card, 1, mHsv.satProgress());
-        mValSlider = addHsvSlider(card, 2, mHsv.valProgress());
+        mHueSlider = PaletteColorEditor.addHsvSlider(card, 0, mHsv.hueProgress());
+        mSatSlider = PaletteColorEditor.addHsvSlider(card, 1, mHsv.satProgress());
+        mValSlider = PaletteColorEditor.addHsvSlider(card, 2, mHsv.valProgress());
         updateSliderGradients(hsv[0], hsv[1], hsv[2]);
         // issue #12 / PR #13：色号输入已并入上方「正在编辑」行（U-20261118），不再单独占一行。
         refreshEditingRow();
@@ -1124,162 +1053,20 @@ public class AdvancedSettingsActivity extends Activity {
                 // U-20261118 (5): dragging a slider ends hex editing so the box follows the slider.
                 endHexEditing();
             }
-            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {
+                mPaletteBank.flush();
+            }
         };
         mHueSlider.setOnSeekBarChangeListener(l);
         mSatSlider.setOnSeekBarChangeListener(l);
         mValSlider.setOnSeekBarChangeListener(l);
-        // t20①②：渐变页方向选择迁入调色盘卡（原独立「渐变卡」已删），单行横滑。
         if (mGradPage) {
-            buildDirectionRow(card);
+            mDirectionRow = new GradientDirectionRow(this, isNight(), this::applyGradientDirection);
+            card.addView(mDirectionRow);
+            refreshDirectionRow();
         }
+        mPaletteBank.addActions(card);
         styleTargets();
-    }
-
-    /**
-     * t20①②：方向选择行（原 buildGradientCard 的方向区迁移版）。
-     * 单行 HorizontalScrollView 横排 10 个方向胶囊，可滑动查看；当前选中项
-     * 进入页面时自动滚入视野。点选写 secure gradient_direction 链路不变。
-     */
-    private void buildDirectionRow(LinearLayout card) {
-        // 方向标题行：名称 + 「10」徽标（沿用原渐变卡样式）
-        LinearLayout dirTitle = new LinearLayout(this);
-        dirTitle.setOrientation(LinearLayout.HORIZONTAL);
-        dirTitle.setGravity(Gravity.CENTER_VERTICAL);
-        TextView dirLabel = new TextView(this);
-        dirLabel.setText(R.string.settings_gradient_dir);
-        dirLabel.setTextSize(12f);
-        dirLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        dirLabel.setTextColor(text2());
-        dirTitle.addView(dirLabel);
-        View spacer = new View(this);
-        LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(0, 1, 1f);
-        dirTitle.addView(spacer, spl);
-        TextView countBadge = new TextView(this);
-        // U-20261118①：徽标显示 UI 实际暴露的方向数（2 基础 + 2 特效 = 4），不再等于 COUNT。
-        countBadge.setTextSize(10f);
-        countBadge.setTextColor(text2());
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(dp(999));
-        badgeBg.setStroke(dp(1), isNight() ? 0x37305A : 0xDDDDDD);
-        countBadge.setBackground(badgeBg);
-        countBadge.setPadding(dp(8), dp(2), dp(8), dp(2));
-        dirTitle.addView(countBadge);
-        LinearLayout.LayoutParams dtl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dtl.topMargin = dp(12);
-        dirTitle.setLayoutParams(dtl);
-        card.addView(dirTitle);
-
-        // 单行横滑：U-20261118① 方向精简 + U-20261118③ 新形式——
-        // 上→下 / 左→右 两个基础方向，象限光晕 Mesh / 颗粒噪点 Grain 两个特效方向，
-        // 镀铬金属 Chrome / 斜纹糖果 Stripes / 波浪切割 Wave-Slice 三个新形式方向；
-        // 旧 dir 2..9 与已收编特效键值保留（老预设仍能正确回显），渲染统一走 GradientShaderFactory。
-        mDirPills = new TextView[ClockSecondsConfig.GRADIENT_DIRECTION_COUNT];
-        final int[] dirOrder = {
-                ClockSecondsConfig.GRADIENT_DIRECTION_VERTICAL,
-                ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL,
-                ClockSecondsConfig.GRADIENT_DIRECTION_MESH_QUADRANT,
-                ClockSecondsConfig.GRADIENT_DIRECTION_GRAIN,
-                ClockSecondsConfig.GRADIENT_DIRECTION_CHROME,
-                ClockSecondsConfig.GRADIENT_DIRECTION_STRIPES,
-                ClockSecondsConfig.GRADIENT_DIRECTION_WAVE_SLICE,
-                ClockSecondsConfig.GRADIENT_DIRECTION_LOW_POLY,
-                ClockSecondsConfig.GRADIENT_DIRECTION_TERRAZZO,
-                ClockSecondsConfig.GRADIENT_DIRECTION_QR_CODE,
-                ClockSecondsConfig.GRADIENT_DIRECTION_MERCURY
-        };
-        final String[] dirLabels = {
-                getString(R.string.settings_gradient_dir_v),
-                getString(R.string.settings_gradient_dir_h),
-                getString(R.string.settings_gradient_dir_mesh_quadrant),
-                getString(R.string.settings_gradient_dir_grain),
-                getString(R.string.settings_gradient_dir_chrome),
-                getString(R.string.settings_gradient_dir_stripes),
-                getString(R.string.settings_gradient_dir_wave_slice),
-                getString(R.string.settings_gradient_dir_low_poly),
-                getString(R.string.settings_gradient_dir_terrazzo),
-                getString(R.string.settings_gradient_dir_qr_code),
-                getString(R.string.settings_gradient_dir_mercury)
-        };
-        countBadge.setText(dirOrder.length + "");   // U-20261118①③④⑤⑥：2 基础 + 2 特效 + 7 新形式 = 11
-        final int currentDir = ClockSecondsConfig.getGradientDirection(getContentResolver());
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        for (int idx = 0; idx < dirOrder.length; idx++) {
-            TextView pill = new TextView(this);
-            pill.setText(dirLabels[idx]);
-            pill.setTextSize(11f);
-            pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            pill.setGravity(Gravity.CENTER);
-            pill.setPadding(dp(10), dp(6), dp(10), dp(6));
-            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            plp.rightMargin = dp(6);
-            pill.setLayoutParams(plp);
-            pill.setClickable(true);
-            pill.setFocusable(true);
-            final int dir = dirOrder[idx];
-            pill.setOnClickListener(v -> applyGradientDirection(dir));
-            row.addView(pill);
-            mDirPills[dir] = pill;   // 按方向值索引：refreshDirPills(dir) 直接命中
-        }
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setClipChildren(false);
-        hs.setClipToPadding(false);
-        hs.addView(row);
-        // t26⑤ + t38② + t42 + B：可滑动提示移到「渐变方向」标题行（与方向数徽标同排），不再压住方向胶囊；
-        // 首次横向滑动后淡出；浅/深色下都清晰可读。
-        final TextView swipeHint = new TextView(this);
-        // U-20261115②：只保留动态箭头本体（「左右滑动」文字取消），箭头自身往返平移示意。
-        // U-20261115③/④：放大加粗 + 全不透明高对比色 + 去掉 alpha 呼吸，解决「太小、不清晰」。
-        swipeHint.setText("⇆");
-        // U-20261115⑤：箭头恢复以前的大小（22f 常规字重），仅保留动态往返动画。
-        swipeHint.setTextSize(22f);
-        swipeHint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        swipeHint.setTextColor(isNight() ? 0xFFCBBBFF : 0xFF7C5CE0);
-        swipeHint.setGravity(Gravity.CENTER_VERTICAL);
-        swipeHint.setPadding(dp(10), 0, dp(4), 0);
-        dirTitle.addView(swipeHint);
-
-        // 动态箭头提醒：常驻不淡出，箭头做左右往返平移 + 轻微缩放脉动；
-        // 文字始终 alpha=1f，保证任何时刻都清晰可读。
-        final android.animation.ValueAnimator hintAnim =
-                android.animation.ValueAnimator.ofFloat(0f, 1f);
-        hintAnim.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        hintAnim.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        hintAnim.setDuration(1100);
-        hintAnim.addUpdateListener(a -> {
-            float k = (float) a.getAnimatedValue();   // 0..1 往返
-            swipeHint.setTranslationX(dp(14) * (k - 0.5f) * 2f);
-            float pulse = 0.92f + 0.08f * (1f - Math.abs(k - 0.5f) * 2f);
-            swipeHint.setScaleX(pulse);
-            swipeHint.setScaleY(pulse);
-        });
-        hintAnim.start();
-        // 页面销毁时停掉无限动画，避免泄漏
-        swipeHint.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(android.view.View v) { }
-            @Override public void onViewDetachedFromWindow(android.view.View v) { hintAnim.cancel(); }
-        });
-
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hl.topMargin = dp(7);
-        hs.setLayoutParams(hl);
-        card.addView(hs);
-
-        refreshDirPills(currentDir);
-        // t20②：进入页面把选中胶囊滚入视野（首帧布局完成后按选中 pill 的右缘滚动）
-        final TextView sel = mDirPills[currentDir];
-        hs.post(() -> {
-            if (sel == null || hs.getWidth() <= 0) {
-                return;
-            }
-            int right = (sel.getLeft() + sel.getWidth()) - hs.getWidth() / 2 + sel.getWidth() / 2;
-            hs.smoothScrollTo(Math.max(0, right), 0);
-        });
     }
 
     /**
@@ -1331,6 +1118,17 @@ public class AdvancedSettingsActivity extends Activity {
         return mGradPage ? ClockSecondsConfig.DIGIT_COUNT + mGradTarget : mSlotTarget;
     }
 
+    private PaletteBank.Palette editingPalette() {
+        return mPaletteBank == null ? null : mPaletteBank.preview();
+    }
+
+    private void refreshPaletteEditor() {
+        syncSlidersToColor();
+        styleTargets();
+        refreshDirectionRow();
+        refreshPreview();
+    }
+
     /** 用当前目标颜色重置 HSV 状态机（不触发写入）。 */
     private void seedController() {
         mHsv.setFromColor(effectiveColor(currentTargetIndex()));
@@ -1339,7 +1137,8 @@ public class AdvancedSettingsActivity extends Activity {
     /** 把取色结果写入当前编辑目标。 */
     private void writeCurrentTarget(int color) {
         if (mGradPage) {
-            writeGradientColor(mGradTarget, color);
+            writeGradientColor(mGradTarget, editingPalette() == null
+                    ? ClockSecondsConfig.encodeGradientColor(color) : color);
         } else {
             writeDigitColor(mSlotTarget, color);
         }
@@ -1350,6 +1149,7 @@ public class AdvancedSettingsActivity extends Activity {
         if (mSlotTarget == slot) {
             return;
         }
+        endHexEditing();
         mSlotTarget = slot;
         seedController();
         syncSlidersToColor();
@@ -1363,6 +1163,7 @@ public class AdvancedSettingsActivity extends Activity {
         if (mGradTarget == which) {
             return;
         }
+        endHexEditing();
         mGradTarget = which;
         seedController();
         syncSlidersToColor();
@@ -1394,9 +1195,8 @@ public class AdvancedSettingsActivity extends Activity {
             return;
         }
         mHexSyncing = true;
-        mHexInput.setText(color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW
-                || color == ClockSecondsConfig.GRADIENT_COLOR_AUTO
-                ? "" : hexRgb(color));
+        mHexInput.setText(editingPalette() == null && (mGradPage ? color == ClockSecondsConfig.GRADIENT_COLOR_AUTO : color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW)
+                ? "" : PaletteColorEditor.hexRgb(color));
         mHexSyncing = false;
     }
 
@@ -1407,6 +1207,7 @@ public class AdvancedSettingsActivity extends Activity {
             return;
         }
         if (!mGradPage && mSlotPills != null) {
+            PaletteBank.Palette palette = editingPalette();
             for (int i = 0; i < mSlotPills.length; i++) {
                 GradientDrawable bg = new GradientDrawable();
                 bg.setCornerRadius(dp(999));
@@ -1418,23 +1219,25 @@ public class AdvancedSettingsActivity extends Activity {
                     bg.setStroke(dp(1), isNight() ? 0x37305A : 0xDDDDDD);
                     mSlotPills[i].setTextColor(text2());
                 }
+                if (palette != null) {
+                    int color = palette.at(i);
+                    bg.setColor(color);
+                    bg.setStroke(i == mSlotTarget ? dp(2) : 0, accent());
+                    mSlotPills[i].setTextColor(ClockSecondsConfig.relativeLuminance(color) > 0.179f
+                            ? Color.BLACK : Color.WHITE);
+                }
                 mSlotPills[i].setBackground(bg);
             }
         }
     }
 
-    /**
-     * 刷新渐变页圆角色标：照搬首页起点/终点色点效果——底色=当前色标颜色（浅色页签读副键），
-     * 选中=常驻呼吸涟漪（BreathSwatchDrawable，由 breathTick 每 50ms 推进相位），未选中=纯色圆。
-     * 色标未自定义（AUTO）时用暗灰占位。
-     */
+    /** Refreshes the two endpoint colors, including an unconfirmed write. */
     private void refreshStopCircles() {
         if (mStopCircles == null) {
             return;
         }
-        mGradBreath = null;
         for (int i = 0; i < mStopCircles.length; i++) {
-            FrameLayout wrap = mStopCircles[i];
+            GradientStopSwatch wrap = mStopCircles[i];
             if (wrap == null) {
                 continue;
             }
@@ -1461,14 +1264,14 @@ public class AdvancedSettingsActivity extends Activity {
                 color = pending;
                 isAuto = false;
             }
-            final boolean selected = (i == mGradTarget);
-            // 照搬首页：色点=实心圆 + （选中时）同色呼吸涟漪；不另加 accent 描边环。
-            BreathSwatchDrawable bg = new BreathSwatchDrawable(color, selected, accent(), 0f,
-                    GRAD_SOLID_RATIO);
-            wrap.setBackground(bg);
-            if (selected) {
-                mGradBreath = bg;
+            PaletteBank.Palette palette = editingPalette();
+            if (palette != null) {
+                color = palette.gradientEdge(i != 0);
+                isAuto = false;
             }
+            wrap.showColor(ClockSecondsConfig.decodeGradientColor(color), i == mGradTarget);
+            wrap.setContentDescription(getString(i == 0 ? R.string.settings_gradient_start
+                    : R.string.settings_gradient_end));
             // AUTO 占位：圆心叠「AUTO」小字（accent 自适应），可见不隐形。
             if (isAuto) {
                 TextView auto = wrap.getChildCount() > 0 && wrap.getChildAt(0) instanceof TextView
@@ -1488,9 +1291,6 @@ public class AdvancedSettingsActivity extends Activity {
                     wrap.removeView(wrap.getChildAt(k));
                 }
             }
-            if (mStopLabels != null && i < mStopLabels.length && mStopLabels[i] != null) {
-                mStopLabels[i].setTextColor(selected ? 0xFFB9A6F5 : text2());
-            }
         }
     }
 
@@ -1503,6 +1303,10 @@ public class AdvancedSettingsActivity extends Activity {
     // target：0..5=数字位，>=DIGIT_COUNT=渐变色标（t6：DIGIT_COUNT..+3 = ①②③④ 四色标）
     private int effectiveColor(int target) {
         boolean isGradient = target >= ClockSecondsConfig.DIGIT_COUNT;
+        PaletteBank.Palette palette = editingPalette();
+        if (palette != null) {
+            return isGradient ? palette.gradientEdge(target != ClockSecondsConfig.DIGIT_COUNT) : palette.at(target);
+        }
         int normal;
         if (isGradient) {
             int which = target - ClockSecondsConfig.DIGIT_COUNT;
@@ -1533,6 +1337,12 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     private void writeDigitColor(int slot, int color) {
+        if (editingPalette() != null) {
+            mPaletteBank.editColor(slot, color);
+            styleTargets();
+            refreshPreview();
+            return;
+        }
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_DIGIT_COLOR)
                 .putExtra(ClockSecondsConfig.EXTRA_SLOT, slot)
                 .putExtra(ClockSecondsConfig.EXTRA_COLOR, color);
@@ -1555,6 +1365,12 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     private void writeGradientColor(int which, int color) {
+        if (editingPalette() != null) {
+            mPaletteBank.editColor(which, color);
+            styleTargets();
+            refreshPreview();
+            return;
+        }
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_GRADIENT_COLOR)
                 .putExtra(ClockSecondsConfig.EXTRA_COLOR, color)
                 .putExtra(ClockSecondsConfig.EXTRA_SLOT, stopKeyIndex(which));
@@ -1735,9 +1551,10 @@ public class AdvancedSettingsActivity extends Activity {
     private void saveCurrentColors(boolean light) {
         // U-20261115⑮：保存「显示出来」的颜色——浅色调色板激活时读浅色副键、AUTO 回落，
         // 否则读常规键；与预览钟 effectiveSlotPreviewColor/displayedGradientStops 同一判据。
+        PaletteBank.Palette palette = editingPalette();
         int[] colors = new int[ClockSecondsConfig.DIGIT_COUNT];
         for (int i = 0; i < colors.length; i++) {
-            colors[i] = effectiveSlotPreviewColor(i);
+            colors[i] = palette == null ? effectiveSlotPreviewColor(i) : palette.at(i);
         }
         if (colors.length < 2) {
             Toast.makeText(this, R.string.settings_preset_saved, Toast.LENGTH_SHORT).show();
@@ -1747,8 +1564,10 @@ public class AdvancedSettingsActivity extends Activity {
         int[] grad = null;
         int dir = -1;
         if (mGradPage) {
-            grad = displayedGradientStops();
-            dir = ClockSecondsConfig.getGradientDirection(getContentResolver());
+            grad = palette == null ? displayedGradientStops()
+                    : new int[]{ClockSecondsConfig.encodeGradientColor(palette.gradientEdge(false)),
+                            ClockSecondsConfig.encodeGradientColor(palette.gradientEdge(true))};
+            dir = editorDirection();
         }
         List<Preset>[] all = loadAllPresets();
         List<Preset> group = light ? all[1] : all[0];
@@ -2064,7 +1883,8 @@ public class AdvancedSettingsActivity extends Activity {
      * 否则只提示不应用，避免「浅色预设在深色渐变页点了没反应还改乱颜色」。
      */
     private boolean presetApplicable(Preset p, boolean light) {
-        if ((mAdaptiveColor && light != mLightMode) || (p.grad != null) != mGradPage) {
+        if (((editingPalette() != null || mAdaptiveColor || getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false))
+                && light != mLightMode) || (p.grad != null) != mGradPage) {
             toast(R.string.settings_preset_incompatible);
             return false;
         }
@@ -2073,6 +1893,17 @@ public class AdvancedSettingsActivity extends Activity {
 
     /** 应用渐变预设：两端色标逐个写入（AUTO 原样传），有方向记录时一并恢复。 */
     private void applyGradPreset(int[] grad, int dir) {
+        if (editingPalette() != null) {
+            PaletteBank.Palette palette = editingPalette();
+            int start = grad[0] == ClockSecondsConfig.GRADIENT_COLOR_AUTO ? palette.at(0) : grad[0];
+            int end = grad[grad.length - 1] == ClockSecondsConfig.GRADIENT_COLOR_AUTO
+                    ? palette.at(palette.size() - 1) : grad[grad.length - 1];
+            PaletteBank.Palette draft = palette.withGradient(start, end);
+            mPaletteBank.setBackupColors(dir >= 0 && dir < ClockSecondsConfig.GRADIENT_DIRECTION_COUNT
+                    ? draft.withDirection(dir) : draft);
+            refreshPaletteEditor();
+            return;
+        }
         for (int i = 0; i < grad.length && i < GRAD_UI_STOPS; i++) {
             writeGradientColor(i, grad[i]);
         }
@@ -2091,6 +1922,16 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     private void applyPreset(int[] colors) {
+        if (editingPalette() != null) {
+            PaletteBank.Palette palette = editingPalette();
+            int[] values = palette.toArray();
+            for (int i = 0; i < Math.min(values.length, colors.length); i++) {
+                if (colors[i] != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) values[i] = colors[i];
+            }
+            mPaletteBank.setBackupColors(palette.withGradient(palette.gradientColors()).withColors(values));
+            refreshPaletteEditor();
+            return;
+        }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < colors.length; i++) {
             if (i > 0) {
@@ -2137,11 +1978,29 @@ public class AdvancedSettingsActivity extends Activity {
 
     // ---------------- ③b 全量预设管理页（t5） ----------------
 
+    private static final String EXTRA_PICK_PRESET = "pick_preset";
+    private static final int PICK_PRESET = 101;
+
     private void openAllPresets() {
         // U-20261115⑰b：按来源页（单色/渐变）传类型，全量页沿用同一过滤语义。
         Intent i = new Intent(this, AdvancedSettingsActivity.class)
                 .putExtra(EXTRA_PAGE, mGradPage ? PAGE_ALL_GRAD : PAGE_ALL);
-        startActivity(i);
+        if (editingPalette() == null) {
+            startActivity(i);
+        } else {
+            i.putExtra(EXTRA_PICK_PRESET, true).putExtra(KEY_EDIT_LIGHT, mLightMode);
+            startActivityForResult(i, PICK_PRESET);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_PRESET || resultCode != RESULT_OK || data == null || editingPalette() == null) return;
+        int[] colors = data.getIntArrayExtra("preset_colors");
+        int[] gradient = data.getIntArrayExtra("preset_gradient");
+        if (mGradPage && gradient != null && gradient.length >= 2) applyGradPreset(gradient, data.getIntExtra("preset_direction", -1));
+        else if (!mGradPage && colors != null) applyPreset(colors);
     }
 
     /** 全量页布局：appbar 之下直接放暗/浅两组网格 + 底部保存按钮。 */
@@ -2267,6 +2126,12 @@ public class AdvancedSettingsActivity extends Activity {
             if (!presetApplicable(p, light)) {
                 return;
             }
+            if (getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false)) {
+                setResult(RESULT_OK, new Intent().putExtra("preset_colors", p.colors)
+                        .putExtra("preset_gradient", p.grad).putExtra("preset_direction", p.dir));
+                finish();
+                return;
+            }
             if (p.grad != null) {
                 applyGradPreset(p.grad, p.dir);
             } else {
@@ -2290,7 +2155,7 @@ public class AdvancedSettingsActivity extends Activity {
     private boolean isPresetActive(Preset p, boolean light) {
         if (p.grad != null) {
             if (p.dir >= 0
-                    && ClockSecondsConfig.getGradientDirection(getContentResolver()) != p.dir) {
+                    && editorDirection() != p.dir) {
                 return false;
             }
             for (int i = 0; i < p.grad.length; i++) {
@@ -2423,6 +2288,7 @@ public class AdvancedSettingsActivity extends Activity {
         add.setClickable(true);
         add.setFocusable(true);
         add.setOnClickListener(v -> saveCurrentColors(light));
+        if (getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false)) add.setVisibility(View.GONE);
         return add;
     }
 
@@ -2446,41 +2312,24 @@ public class AdvancedSettingsActivity extends Activity {
 
     // ---------------- ④ 渐变方向（t20：方向选择已迁入调色盘卡，此处仅状态刷新与写键） ----------------
 
-    private void refreshDirPills(int dir) {
-        if (mDirPills == null) {
-            return;
-        }
-        for (int i = 0; i < mDirPills.length; i++) {
-            TextView pill = mDirPills[i];
-            if (pill == null) {
-                continue;   // U-20261118①：2..9 等已从 UI 收起的方向没有胶囊
-            }
-            boolean sel = (i == dir);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(999));
-            if (sel) {
-                bg.setColor(0xFF7C5CE0);
-                pill.setTextColor(0xFFFFFFFF);
-            } else {
-                bg.setColor(0x00000000);
-                bg.setStroke(dp(1), isNight() ? 0x37305A : 0xDDDDDD);
-                pill.setTextColor(text2());
-            }
-            pill.setBackground(bg);
-        }
+    private void refreshDirectionRow() {
+        if (mDirectionRow != null) mDirectionRow.select(editorDirection(), 0, ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
+    }
+
+    private int editorDirection() {
+        int fallback = ClockSecondsConfig.getGradientDirection(getContentResolver());
+        return mPaletteBank == null ? PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
+                .primaryDirection(mLightMode, fallback) : mPaletteBank.direction(fallback);
     }
 
     private void applyGradientDirection(int dir) {
-        Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_GRADIENT_DIRECTION)
-                .putExtra(ClockSecondsConfig.EXTRA_DIRECTION, dir);
-        applyConfig(ClockSecondsConfig.GRADIENT_DIRECTION_KEY, dir, intent, ok -> {
-            if (ok) {
-                refreshDirPills(dir);
-            } else {
-                toastWriteFailed();
-            }
-        });
-        refreshPreview();
+        if (mPaletteBank != null) {
+            endHexEditing();
+            mPaletteBank.setDirection(dir);
+            return;
+        }
+        PaletteBankSettings settings = PaletteBankSettings.open(this, PaletteBank.Target.CLOCK);
+        settings.update(settings.current().withPrimaryDirection(mLightMode, dir), true);
     }
 
     // ==================================================================
@@ -2488,20 +2337,7 @@ public class AdvancedSettingsActivity extends Activity {
     // ==================================================================
 
     private LinearLayout card() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(18), dp(18), dp(18));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(24));
-        bg.setColor(isNight() ? 0xFF241D38 : 0xFFFFFFFF);
-        card.setBackground(bg);
-        card.setElevation(dp(3));
-        card.setClipToOutline(true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
-        card.setLayoutParams(lp);
-        return card;
+        return ColorSettingsStyle.card(this, isNight());
     }
 
     private TextView makeTab(String label) {
@@ -2692,120 +2528,13 @@ public class AdvancedSettingsActivity extends Activity {
     // HSV 滑杆自绘
     // ==================================================================
 
-    /** 自绘进度条：一条渐变圆角条 + 一个圆形滑块（白描边），用于色相/饱和/明度三条滑杆。 */
-    private class HsvBarDrawable extends Drawable {
-        private final int kind;              // 0=色相 1=饱和度 2=明度
-        private float hue = 0f, sat = 1f, val = 1f;
-        private final Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint knobP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rf = new RectF();
-        private android.widget.SeekBar host;
-
-        HsvBarDrawable(int kind) {
-            this.kind = kind;
-            bar.setStyle(Paint.Style.FILL);
-            ring.setStyle(Paint.Style.STROKE);
-            ring.setStrokeWidth(dp(3));
-            ring.setColor(0xFFFFFFFF);
-            knobP.setStyle(Paint.Style.FILL);
-        }
-
-        void setContext(float h, float s, float v) {
-            hue = h;
-            sat = s;
-            val = v;
-        }
-
-        void notifyGradientChanged() {
-            invalidateSelf();
-        }
-
-        void bind(android.widget.SeekBar sb) {
-            host = sb;
-        }
-
-        @Override public void draw(Canvas canvas) {
-            int w = getBounds().width(), h = getBounds().height();
-            int bh = dp(10);
-            int cy = h / 2;
-            rf.set(0, cy - bh / 2f, w, cy + bh / 2f);
-            int[] colors = new int[13];
-            for (int i = 0; i <= 12; i++) {
-                float t = i / 12f;
-                if (kind == 0) colors[i] = Color.HSVToColor(new float[]{t * 360f, 0.85f, 1f});
-                else if (kind == 1) colors[i] = Color.HSVToColor(new float[]{hue, t, Math.max(0.45f, val)});
-                else colors[i] = Color.HSVToColor(new float[]{hue, sat, 0.12f + 0.88f * t});
-            }
-            bar.setShader(new LinearGradient(0, 0, w, 0, colors, null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rf, bh / 2f, bh / 2f, bar);
-            bar.setShader(null);
-            if (host != null) {
-                float t = host.getProgress() / 255f;
-                float kx = Math.max(dp(11), Math.min(w - dp(11), t * w));
-                float r = dp(11);
-                int kc;
-                if (kind == 0) kc = Color.HSVToColor(new float[]{t * 360f, 0.85f, 1f});
-                else if (kind == 1) kc = Color.HSVToColor(new float[]{hue, t, Math.max(0.45f, val)});
-                else kc = Color.HSVToColor(new float[]{hue, sat, 0.12f + 0.88f * t});
-                knobP.setColor(kc);
-                canvas.drawCircle(kx, cy, r, knobP);
-                canvas.drawCircle(kx, cy, r, ring);
-            }
-        }
-
-        @Override public void setAlpha(int a) { }
-        @Override public void setColorFilter(android.graphics.ColorFilter cf) { }
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-    }
-
-    private android.widget.SeekBar addHsvSlider(LinearLayout card, int kind, int progress) {
-        android.widget.SeekBar sb = new android.widget.SeekBar(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(28));
-        lp.topMargin = (kind == 0) ? dp(14) : dp(6);
-        sb.setLayoutParams(lp);
-        sb.setMax(255);
-        sb.setProgress(progress);
-        sb.setPadding(0, 0, 0, 0);
-        sb.setBackground(null);
-        sb.setSplitTrack(false);
-        sb.setThumb(new android.graphics.drawable.ColorDrawable(0x00000000) {
-            @Override public void draw(Canvas c) { }
-        });
-        HsvBarDrawable bar = new HsvBarDrawable(kind);
-        bar.bind(sb);
-        sb.setProgressDrawable(bar);
-        card.addView(sb);
-        return sb;
-    }
-
-
     // ==================================================================
     // 16 进制色号输入与渐变端点调色盘（issue #12 / PR #13 移植）
     // ==================================================================
 
     /** 「正在编辑」行右侧的 16 进制色号输入框：合法即写入当前目标，失焦时回填。 */
     private EditText buildHexInput() {
-        final EditText input = new EditText(this);
-        input.setTextSize(12f);
-        input.setSingleLine(true);
-        input.setHint("#RRGGBB");
-        input.setHintTextColor(text2());
-        input.setTextColor(text());
-        input.setGravity(Gravity.CENTER);
-        input.setInputType(InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        input.setFilters(new android.text.InputFilter[]{
-                new android.text.InputFilter.LengthFilter(7)});
-        input.setPadding(dp(10), dp(6), dp(10), dp(6));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        bg.setColor(isNight() ? 0xFF3A2F5C : 0xFFF0ECFF);
-        input.setBackground(bg);
-        input.setLayoutParams(new LinearLayout.LayoutParams(
-                dp(96), ViewGroup.LayoutParams.WRAP_CONTENT));
+        final EditText input = PaletteColorEditor.hexInput(this, isNight(), text(), text2());
         mHexSyncing = false;
         input.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
@@ -2819,14 +2548,21 @@ public class AdvancedSettingsActivity extends Activity {
                 if (hexDigitCount(raw) != 6) {
                     return;   // 输入中只接受 6 位 RRGGBB（可带 #），不打断用户输入
                 }
-                Integer parsed = parseHexColor(raw);
+                Integer parsed = PaletteColorEditor.parseHexColor(raw);
                 if (parsed == null) {
                     return;   // 非法：静默忽略，不打断输入
                 }
+                mHexSyncing = true;
+                PaletteColorEditor.addHexPrefix(s);
+                mHexSyncing = false;
                 applyTargetColor(currentTargetIndex(), parsed);
             }
         });
         // U-20261118 (5): caret only while really editing; leaving the box clears it.
+        input.setOnEditorActionListener((v, action, event) -> {
+            endHexEditing();
+            return true;
+        });
         input.setCursorVisible(false);
         input.setOnFocusChangeListener((v, hasFocus) -> {
             input.setCursorVisible(hasFocus);
@@ -2848,9 +2584,8 @@ public class AdvancedSettingsActivity extends Activity {
         }
         mHexSyncing = true;
         final int raw = currentRawTargetColor();
-        mHexInput.setText(raw == ClockSecondsConfig.DIGIT_COLOR_FOLLOW
-                || raw == ClockSecondsConfig.GRADIENT_COLOR_AUTO
-                ? "" : hexRgb(effectiveColor(currentTargetIndex())));
+        mHexInput.setText(editingPalette() == null && (mGradPage ? raw == ClockSecondsConfig.GRADIENT_COLOR_AUTO : raw == ClockSecondsConfig.DIGIT_COLOR_FOLLOW)
+                ? "" : PaletteColorEditor.hexRgb(effectiveColor(currentTargetIndex())));
         mHexSyncing = false;
     }
 
@@ -2889,7 +2624,8 @@ public class AdvancedSettingsActivity extends Activity {
     /** 把颜色写入指定目标并同步滑杆/编辑行/16 进制框/预览。 */
     private void applyTargetColor(int target, int color) {
         if (target >= ClockSecondsConfig.DIGIT_COUNT) {
-            writeGradientColor(target - ClockSecondsConfig.DIGIT_COUNT, color);
+            writeGradientColor(target - ClockSecondsConfig.DIGIT_COUNT, editingPalette() == null
+                    ? ClockSecondsConfig.encodeGradientColor(color) : color);
         } else {
             writeDigitColor(target, color);
         }
@@ -2983,9 +2719,9 @@ public class AdvancedSettingsActivity extends Activity {
             }
             syncing[0] = true;
             final int color = panel.getColor();
-            hex.setText(hexRgb(color));
+            hex.setText(PaletteColorEditor.hexRgb(color));
             if (!hexInput.hasFocus()) {
-                hexInput.setText(hexRgb(color));
+                hexInput.setText(PaletteColorEditor.hexRgb(color));
             }
             syncing[0] = false;
         };
@@ -3005,27 +2741,28 @@ public class AdvancedSettingsActivity extends Activity {
                 if (hexDigitCount(raw) != 6) {
                     return;   // 输入中只接受 6 位 RRGGBB（可带 #）
                 }
-                Integer parsed = parseHexColor(raw);
+                Integer parsed = PaletteColorEditor.parseHexColor(raw);
                 if (parsed == null) {
                     return;
                 }
                 syncing[0] = true;
+                PaletteColorEditor.addHexPrefix(s);
                 panel.setColor(parsed);
                 hueBar.setColor(parsed);
-                hex.setText(hexRgb(parsed));
+                hex.setText(PaletteColorEditor.hexRgb(parsed));
                 syncing[0] = false;
             }
         });
         hexInput.setOnFocusChangeListener((v, hasFocus) -> {
             if (!hasFocus) {
                 syncing[0] = true;
-                Integer parsed = parseHexColor(hexInput.getText().toString());
+                Integer parsed = PaletteColorEditor.parseHexColor(hexInput.getText().toString());
                 if (parsed != null) {
                     panel.setColor(parsed);
                     hueBar.setColor(parsed);
                 }
-                hex.setText(hexRgb(panel.getColor()));
-                hexInput.setText(hexRgb(panel.getColor()));
+                hex.setText(PaletteColorEditor.hexRgb(panel.getColor()));
+                hexInput.setText(PaletteColorEditor.hexRgb(panel.getColor()));
                 syncing[0] = false;
             }
         });
@@ -3036,62 +2773,24 @@ public class AdvancedSettingsActivity extends Activity {
                 .setView(box)
                 .setNegativeButton(R.string.settings_cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, w) -> {
-                    Integer finalColor = parseHexColor(hexInput.getText().toString());
+                    Integer finalColor = PaletteColorEditor.parseHexColor(hexInput.getText().toString());
                     applyTargetColor(ClockSecondsConfig.DIGIT_COUNT + which,
                             finalColor != null ? finalColor : panel.getColor());
                 })
                 .show();
     }
 
-    /** 解析 #RGB / RGB / #RRGGBB / RRGGBB；不完整或非法返回 null（静默跳过应用）。 */
-    private static Integer parseHexColor(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String s = raw.trim();
-        if (s.startsWith("#")) {
-            s = s.substring(1);
-        }
-        if (s.isEmpty()) {
-            return null;
-        }
-        for (int i = 0; i < s.length(); i++) {
-            if (Character.digit(s.charAt(i), 16) < 0) {
-                return null;
-            }
-        }
-        try {
-            if (s.length() == 3) {
-                int r = Character.digit(s.charAt(0), 16);
-                int g = Character.digit(s.charAt(1), 16);
-                int b = Character.digit(s.charAt(2), 16);
-                return 0xFF000000 | (r * 17) << 16 | (g * 17) << 8 | (b * 17);
-            }
-            if (s.length() == 6) {
-                return 0xFF000000 | Integer.parseInt(s, 16);
-            }
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
-        return null;
-    }
-
-    /** 颜色转输入框显示的 #RRGGBB（不含 alpha）。 */
-    private static String hexRgb(int color) {
-        return String.format(java.util.Locale.US, "#%06X", color & 0xFFFFFF);
-    }
-
     private void updateSliderGradients(float hue, float sat, float val) {
         if (mHueSlider != null) {
-            ((HsvBarDrawable) mHueSlider.getProgressDrawable()).notifyGradientChanged();
+            ((PaletteColorEditor.HsvBarDrawable) mHueSlider.getProgressDrawable()).notifyGradientChanged();
         }
         if (mSatSlider != null) {
-            HsvBarDrawable satBar = (HsvBarDrawable) mSatSlider.getProgressDrawable();
+            PaletteColorEditor.HsvBarDrawable satBar = (PaletteColorEditor.HsvBarDrawable) mSatSlider.getProgressDrawable();
             satBar.setContext(hue, sat, val);
             satBar.notifyGradientChanged();
         }
         if (mValSlider != null) {
-            HsvBarDrawable valBar = (HsvBarDrawable) mValSlider.getProgressDrawable();
+            PaletteColorEditor.HsvBarDrawable valBar = (PaletteColorEditor.HsvBarDrawable) mValSlider.getProgressDrawable();
             valBar.setContext(hue, sat, val);
             valBar.notifyGradientChanged();
         }

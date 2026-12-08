@@ -4,11 +4,19 @@
 
 本 fork 的所有程式修改均由 **GPT-6.2 Sol** 完成。我會依自己的使用狀況不定期更新，維護與發行沒有固定時程。
 
-**實機測試通過**。OnePlus 15，ColorOS（Android 17），系統版本 `CPH2747_17.0.0.102`。
+**實機測試裝置**為 OnePlus 15，使用 ColorOS（Android 17），系統版本 `CPH2747_17.0.0.102`。
 
 ## Fork 新增功能
 
-[下載 ClockSeconds-Fork v1.1](https://github.com/MTH-96/ClockSeconds-Fork/releases/tag/v1.1)
+[下載最新版 ClockSeconds-Fork](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
+
+### v1.2
+
+- **統一配色設定**。時間、電量與通知列共用單色／漸層分頁、調色盤和深淺背景預覽。每組配色各自保存漸層類型與方向，內建搭配提供效果示意，也可隨機配色。
+- **自動對比判別**。維持主色彩優先。開啟後，若收到系統顏色回呼且能辨識純色背景，就會在主色彩難以辨識時改用同背景三組備用色中對比最高的一組。
+- **獨立描邊**。時間、電量與系統圖示各有描邊開關，可用自動黑白、固定黑白或自訂深淺背景顏色，並選擇小、中、大（1、2、3 px）。
+- **桌面圖示切換**。在首頁最下方選擇 DeepSeek 大肥魚或 ChatGPT 白龍娘。隱藏圖示時也可以先選，重新顯示時會套用所選款式。
+- **操作改善**。首頁卡片的按壓幅度減小，點擊範圍維持原位。調色盤修正純白與純黑端點，手動輸入色碼可省略 `#`。
 
 ### v1.1
 
@@ -25,7 +33,7 @@
 
 ## 安裝
 
-1. 依 LSPosed 版本選用 Legacy 或 API 102 APK。 [發行頁](https://github.com/MTH-96/ClockSeconds-Fork/releases/tag/v1.1)
+1. 依 LSPosed 版本選用 Legacy 或 API 102 APK。 [發行頁](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 2. 在 LSPosed 啟用模組，勾選「系統介面」作用域（`com.android.systemui`）。
 3. 初次安裝或更新 APK 後重啟 SystemUI。可從 LSPosed 管理器開啟模組設定。
 
@@ -57,4 +65,8 @@
 
 ## 作者與授權
 
-原版作者為 **kelebao（阿不1299）**，fork 由 **MTH-96** 維護。本 fork 沿用 MIT 授權。 [授權與版權聲明](LICENSE)
+原版作者為 **kelebao（阿不1299）**，fork 由 **MTH-96** 維護。原版 README 宣告使用 MIT 授權，本 fork 沿用 MIT，並在兩個 APK 的「關於」頁附上完整授權與版權聲明。 [原版授權宣告](https://github.com/kelebao/ClockSeconds/blob/68683d33d995aa7364c6cd30596c3c31377f9dbc/README.md#license) · [授權與版權聲明](LICENSE)
+
+Legacy 使用 Xposed API 82，API 102 使用 libxposed API 102。兩項 API 的授權皆為 Apache License 2.0，僅供編譯使用，由裝置上的框架提供。 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) · [libxposed API](https://github.com/libxposed/api)
+
+DeepSeek 大肥魚圖示沿用上游資源。ChatGPT 白龍娘圖示由 fork 維護者提供，使用 ChatGPT 生成。

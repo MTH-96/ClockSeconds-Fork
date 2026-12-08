@@ -1,213 +1,182 @@
 package io.github.kelebao.colorosclockseconds.settings;
 
+import android.graphics.Camera;
+import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.util.Pair;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.animation.OvershootInterpolator;
+import android.view.animation.Animation;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Transformation;
+import android.widget.EditText;
+import android.widget.SeekBar;
+import android.widget.Switch;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 卡片「按压倾斜」效果（可复用组件）。
- *
- * <p>用法：把需要该效果的卡片逐个 {@link #register(View, int)} 注册进来，然后在 Activity 的
- * {@code dispatchTouchEvent()} 里调用 {@link #onTouch(MotionEvent)} 即可。</p>
- *
- * <ul>
- *   <li>按下：按屏幕坐标命中「最内层」已注册卡片 → 朝受力方向 3D 倾斜 + 0.97 下压，
- *       受力点泛起径向高光（前景层，裁不裁圆角由卡片自身 clipToOutline 决定）。</li>
- *   <li>移动：只更新 transform，不碰背景/高光（避免每帧重绘 → 卡顿）。</li>
- *   <li>松手/取消：带 1.35 过冲的弹簧曲线回弹复原，高光隐去。</li>
- * </ul>
- *
- * <p>为什么放在 Activity.dispatchTouchEvent 而不是每个卡片挂 OnTouchListener：
- * ColorOS 上子视图监听在 DOWN 返回 false 后，UP 常常不回传给该 listener，导致「压下去弹不回」；
- * 而 Activity 的 dispatchTouchEvent 是触摸分发最上游，UP/CANCEL 必然能收到。</p>
- */
-public class PressTiltEffect {
-    /** 按下瞬间回调（可用于播放按压音等）。 */
-    public interface OnPressDownListener {
-        void onPressDown();
+/** Draws press feedback without moving or shrinking the touch targets. */
+final class PressTiltEffect {
+    private static final float MAX_DEG = 0.8f;
+    private static final float PRESS_SCALE = 0.992f;
+    private static final long RELEASE_MS = 200L;
+
+    private final List<Pair<View, GradientDrawable>> targets = new ArrayList<>();
+    private final int[] location = new int[2];
+    private final Rect visibleBounds = new Rect();
+    private Runnable onPressDown;
+    private Pair<View, GradientDrawable> pressed;
+    private float downX;
+    private float downY;
+    private float rotateX;
+    private float rotateY;
+
+    void setOnPressDownListener(Runnable listener) {
+        onPressDown = listener;
     }
 
-    private static final float MAX_DEG = 2f;        // 最大倾斜角（用户要求从 3 度减到 2 度）
-    private static final float PRESS_SCALE = 0.97f; // 按下缩放
-    private static final long RELEASE_MS = 450L;    // 回弹时长
-
-    private final List<Pair<View, GradientDrawable>> mTargets = new ArrayList<>();
-    /** 每张卡片的「平时倾角」：松手回弹回到这个角度，而不是一律回到 0 度。 */
-    private final java.util.Map<View, Float> mBaseTiltX = new java.util.WeakHashMap<>();
-    private final int[] mLoc = new int[2];   // 复用：避免每次触摸 new int[2]
-    private final Rect mRect = new Rect();   // 复用：命中测试
-    private final OvershootInterpolator mOver = new OvershootInterpolator(1.35f);
-    private OnPressDownListener mListener;
-
-    private boolean mPressing;
-    private View mCard;
-    private GradientDrawable mGlow;
-
-    public void setOnPressDownListener(OnPressDownListener l) {
-        mListener = l;
-    }
-
-    /**
-     * 注册一张卡片：在其「前景层」叠一圈默认透明的径向高光，并记入命中表。
-     *
-     * @param accentColor 高光颜色（一般传主题强调色）
-     */
-    public void register(View card, int accentColor) {
-        if (card == null) {
-            return;
-        }
-        final GradientDrawable glow = new GradientDrawable();
+    void register(View card, int accentColor) {
+        GradientDrawable glow = new GradientDrawable();
         glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         glow.setGradientRadius(1f);
-        glow.setGradientCenter(0.5f, 0.5f);
         glow.setColors(new int[]{(accentColor & 0x00FFFFFF) | 0x5A000000, 0x00000000});
         glow.setAlpha(0);
-        // 用前景层放高光：永远盖在卡片内容之上，绕开背景 LayerDrawable 嵌套导致
-        // 内层 glow 拿不到 bounds / invalidate 不传播 → 高光不显示的问题。
         card.setForeground(glow);
-        mTargets.add(new Pair<>(card, glow));
+        targets.add(new Pair<>(card, glow));
     }
 
-    /**
-     * 让某张卡片平时就保持一个固定倾角（例如取色时预览卡下端内倾 20 度）。
-     *
-     * <p>没有这一步的话，按压回弹会把 rotationX 一律拉回 0，刚设好的倾角会被下一次点击抹掉。</p>
-     */
-    public void setBaseTiltX(View card, float deg) {
-        if (card == null) {
-            return;
-        }
-        mBaseTiltX.put(card, deg);
-    }
-
-    private float baseTiltX(View card) {
-        final Float v = mBaseTiltX.get(card);
-        return v == null ? 0f : v;
-    }
-
-    /** 在 Activity.dispatchTouchEvent() 开头调用；内部不消费事件。 */
-    public void onTouch(MotionEvent ev) {
-        final int a = ev.getActionMasked();
-        if (a == MotionEvent.ACTION_DOWN) {
-            // 用户反馈：整卡按压变换会让自带反馈的控件命中偏移。
-            // 开关有原生按压反馈；滑块要能连续拖动改值——触点落在它们上面时
-            // 完全跳过整卡倾斜/缩放（vc597），否则卡片一倾斜拇指就和轨道错位。
-            if (isOnOwnFeedbackControl(ev.getRawX(), ev.getRawY())) {
-                return;
+    /** Observes Android's gesture dispatch, without consuming or recreating clicks. */
+    void onTouch(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> press(event.getRawX(), event.getRawY());
+            case MotionEvent.ACTION_MOVE -> {
+                if (pressed == null) return;
+                int slop = ViewConfiguration.get(pressed.first.getContext()).getScaledTouchSlop();
+                float dx = event.getRawX() - downX;
+                float dy = event.getRawY() - downY;
+                if (dx * dx + dy * dy > slop * slop) cancelPress();
             }
-            final Pair<View, GradientDrawable> hit = find(ev.getRawX(), ev.getRawY());
-            if (hit != null) {
-                mPressing = true;
-                mCard = hit.first;
-                mGlow = hit.second;
-                mCard.animate().cancel();
-                if (mListener != null) {
-                    mListener.onPressDown();
-                }
-                applyDown(mCard, mGlow, ev);
-            }
-        } else if (mPressing && a == MotionEvent.ACTION_MOVE) {
-            // 拖动时不跟随倾斜：取色器、滑块这类控件靠持续拖动操作，
-            // 每帧重算倾角会让卡片跟着手指抽动，手感完全失控。
-            // 按下时的倾斜保留，松手照常回弹。
-        } else if (mPressing && (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL)) {
-            mPressing = false;
-            if (mCard != null) {
-                release(mCard, mGlow);
-            }
+            case MotionEvent.ACTION_UP -> release();
+            case MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> cancelPress();
+            default -> { }
         }
     }
 
-    /** 触点是否落在任一已注册卡片内的「自带反馈控件」（开关、滑块、输入框）上。 */
-    private boolean isOnOwnFeedbackControl(float rx, float ry) {
-        for (Pair<View, GradientDrawable> p : mTargets) {
-            if (containsOwnFeedbackAt(p.first, rx, ry)) {
-                return true;
-            }
-        }
-        return false;
+    void cancelPress() {
+        if (pressed == null) return;
+        View card = pressed.first;
+        if (card.getAnimation() instanceof TiltAnimation) card.clearAnimation();
+        pressed.second.setAlpha(0);
+        pressed = null;
     }
 
-    private boolean containsOwnFeedbackAt(View v, float rx, float ry) {
-        if (v == null || v.getVisibility() != View.VISIBLE) {
-            return false;
-        }
-        // vc603: 自定义文字的「时间前面 / 时间后面」输入框点击/聚焦时也不该带动整张卡片倾斜。
-        if (v instanceof android.widget.Switch || v instanceof android.widget.SeekBar
-                || v instanceof android.widget.EditText) {
-            v.getGlobalVisibleRect(mRect);
-            if (mRect.contains((int) rx, (int) ry)) {
-                return true;
+    private void press(float x, float y) {
+        cancelPress();
+        Pair<View, GradientDrawable> hit = find(x, y);
+        if (hit == null || containsOwnFeedbackAt(hit.first, x, y)) return;
+        View card = hit.first;
+        float width = card.getWidth();
+        float height = card.getHeight();
+        if (width <= 0 || height <= 0) return;
+
+        card.getLocationOnScreen(location);
+        float nx = clamp(2f * (x - location[0]) / width - 1f);
+        float ny = clamp(2f * (y - location[1]) / height - 1f);
+        downX = x;
+        downY = y;
+        rotateX = -ny * MAX_DEG;
+        rotateY = nx * MAX_DEG;
+        pressed = hit;
+        card.startAnimation(new TiltAnimation(rotateX, rotateY, false));
+        hit.second.setGradientRadius(Math.max(width, height) * 0.35f);
+        hit.second.setGradientCenter((nx + 1f) / 2f, (ny + 1f) / 2f);
+        hit.second.setAlpha(170);
+        if (onPressDown != null) onPressDown.run();
+    }
+
+    private void release() {
+        if (pressed == null) return;
+        pressed.first.startAnimation(new TiltAnimation(rotateX, rotateY, true));
+        pressed.second.setAlpha(0);
+        pressed = null;
+    }
+
+    private Pair<View, GradientDrawable> find(float x, float y) {
+        Pair<View, GradientDrawable> closest = null;
+        long closestArea = Long.MAX_VALUE;
+        for (Pair<View, GradientDrawable> target : targets) {
+            if (!contains(target.first, x, y)) continue;
+            long area = (long) visibleBounds.width() * visibleBounds.height();
+            if (area < closestArea) {
+                closestArea = area;
+                closest = target;
             }
         }
-        if (v instanceof ViewGroup) {
-            final ViewGroup group = (ViewGroup) v;
+        return closest;
+    }
+
+    private boolean contains(View view, float x, float y) {
+        return view.isShown() && view.getGlobalVisibleRect(visibleBounds)
+                && visibleBounds.contains((int) x, (int) y);
+    }
+
+    private boolean containsOwnFeedbackAt(View view, float x, float y) {
+        if (!contains(view, x, y)) return false;
+        if (view instanceof Switch || view instanceof SeekBar || view instanceof EditText) return true;
+        if (view instanceof ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) {
-                if (containsOwnFeedbackAt(group.getChildAt(i), rx, ry)) {
-                    return true;
-                }
+                if (containsOwnFeedbackAt(group.getChildAt(i), x, y)) return true;
             }
         }
         return false;
     }
 
-    /** 命中测试：返回包含该屏幕坐标的「面积最小」（最内层）已注册卡片。 */
-    private Pair<View, GradientDrawable> find(float rx, float ry) {
-        Pair<View, GradientDrawable> best = null;
-        long bestArea = Long.MAX_VALUE;
-        for (Pair<View, GradientDrawable> p : mTargets) {
-            p.first.getGlobalVisibleRect(mRect);
-            if (mRect.contains((int) rx, (int) ry)) {
-                final long area = (long) mRect.width() * mRect.height();
-                if (area < bestArea) {
-                    bestArea = area;
-                    best = p;
-                }
-            }
-        }
-        return best;
+    private static float clamp(float value) {
+        return Math.max(-1f, Math.min(1f, value));
     }
 
-    private void applyDown(View card, GradientDrawable glow, MotionEvent e) {
-        card.getLocationOnScreen(mLoc);   // DOWN：刷新卡片屏幕位置（MOVE 复用）
-        final float w = card.getWidth(), h = card.getHeight();
-        if (w <= 0f || h <= 0f) {
-            return;
-        }
-        final float nx = clamp((e.getRawX() - mLoc[0] - w / 2f) / (w / 2f));
-        final float ny = clamp((e.getRawY() - mLoc[1] - h / 2f) / (h / 2f));
-        setTilt(card, nx, ny);
-        if (glow != null) {
-            glow.setGradientRadius(Math.max(w, h) * 0.35f);
-            glow.setGradientCenter((nx + 1f) / 2f, (ny + 1f) / 2f);
-            glow.setAlpha(255);
-            card.invalidate();   // 强制整卡重绘，确保高光刷新
-        }
-    }
+    /** A view animation supplies a draw matrix without changing its property matrix for hit testing. */
+    private static final class TiltAnimation extends Animation {
+        private final Camera camera = new Camera();
+        private final float rotateX;
+        private final float rotateY;
+        private final boolean releasing;
+        private float centerX;
+        private float centerY;
 
-    private void setTilt(View card, float nx, float ny) {
-        card.setRotationX(-ny * MAX_DEG);   // 上压→上侧沉入
-        card.setRotationY(nx * MAX_DEG);    // 右压→右侧沉入
-        card.setScaleX(PRESS_SCALE);
-        card.setScaleY(PRESS_SCALE);
-    }
-
-    private void release(View card, GradientDrawable glow) {
-        card.animate().setDuration(RELEASE_MS).setInterpolator(mOver)
-                .rotationX(baseTiltX(card)).rotationY(0f).scaleX(1f).scaleY(1f).start();
-        if (glow != null) {
-            glow.setAlpha(0);
+        TiltAnimation(float rotateX, float rotateY, boolean releasing) {
+            this.rotateX = rotateX;
+            this.rotateY = rotateY;
+            this.releasing = releasing;
+            setDuration(releasing ? RELEASE_MS : 0L);
+            setFillAfter(!releasing);
+            setInterpolator(new DecelerateInterpolator());
         }
-    }
 
-    private static float clamp(float v) {
-        return Math.max(-1f, Math.min(1f, v));
+        @Override
+        public void initialize(int width, int height, int parentWidth, int parentHeight) {
+            super.initialize(width, height, parentWidth, parentHeight);
+            centerX = width / 2f;
+            centerY = height / 2f;
+        }
+
+        @Override
+        protected void applyTransformation(float time, Transformation transformation) {
+            float strength = releasing ? 1f - time : 1f;
+            float scale = 1f - (1f - PRESS_SCALE) * strength;
+            Matrix matrix = transformation.getMatrix();
+            camera.save();
+            camera.rotateX(rotateX * strength);
+            camera.rotateY(rotateY * strength);
+            camera.getMatrix(matrix);
+            camera.restore();
+            matrix.preScale(scale, scale);
+            matrix.preTranslate(-centerX, -centerY);
+            matrix.postTranslate(centerX, centerY);
+        }
     }
 }

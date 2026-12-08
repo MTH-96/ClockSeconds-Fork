@@ -563,6 +563,16 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
 
     /** 渐变端点色「未自定义」：取首位 / 末位数字的颜色。 */
     public static final int GRADIENT_COLOR_AUTO = -1;
+    // The legacy AUTO key already uses opaque white (-1).
+    private static final int STORED_GRADIENT_WHITE = 0xFEFFFFFF;
+
+    public static int encodeGradientColor(int color) {
+        return color == 0xFFFFFFFF ? STORED_GRADIENT_WHITE : color;
+    }
+
+    public static int decodeGradientColor(int color) {
+        return color == STORED_GRADIENT_WHITE ? 0xFFFFFFFF : color;
+    }
 
     /** 渐变方向：水平（左 → 右，默认）。 */
     public static final int GRADIENT_DIRECTION_HORIZONTAL = 0;
@@ -719,7 +729,8 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         if (color == DIGIT_COLOR_FOLLOW) {
             return systemTextColor;
         }
-        return adaptive ? adaptColorForBackground(color, systemTextColor) : color;
+        int opaqueColor = decodeGradientColor(color);
+        return adaptive ? adaptColorForBackground(opaqueColor, systemTextColor) : opaqueColor;
     }
 
     /** 浅色背景副键：digit_color_x_light。 */

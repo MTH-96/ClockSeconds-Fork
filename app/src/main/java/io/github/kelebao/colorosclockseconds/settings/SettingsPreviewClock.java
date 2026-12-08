@@ -1,4 +1,8 @@
-package io.github.kelebao.colorosclockseconds.settings;import io.github.kelebao.colorosclockseconds.ColonLiftSpan;
+package io.github.kelebao.colorosclockseconds.settings;
+
+import io.github.kelebao.colorosclockseconds.OutlineText;
+import io.github.kelebao.colorosclockseconds.OutlineStyle;
+import io.github.kelebao.colorosclockseconds.ColonLiftSpan;
 import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 
 
@@ -11,6 +15,7 @@ import android.graphics.Paint;
 import android.graphics.Shader;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextPaint;
 import android.view.MotionEvent;
 import android.widget.TextView;
 
@@ -32,6 +37,22 @@ import java.util.Locale;
  * autoTick 关闭，由页面继续驱动 setText。</p>
  */
 public class SettingsPreviewClock extends TextView {
+    private OutlineStyle outlineStyle = OutlineStyle.DEFAULT;
+    private boolean outlineLight;
+    private TextPaint outlinePaint;
+    private OutlineText outlineText;
+
+    void setOutlineStyle(OutlineStyle style, boolean light) {
+        if (outlineStyle.equals(style) && outlineLight == light) return;
+        outlineStyle = style;
+        outlineLight = light;
+        if (style.enabled() && outlinePaint == null) {
+            outlinePaint = new TextPaint();
+            outlineText = new OutlineText();
+        }
+        invalidate();
+    }
+
 
     /** 每次渲染回调：返回当前时刻要显示的内容（可为带 span 的富文本）。 */
     public interface TimeTextProvider {
@@ -248,6 +269,9 @@ public class SettingsPreviewClock extends TextView {
     @Override
     protected void onDraw(Canvas canvas) {
         if (!mGradOn) {
+            if (outlineStyle.enabled()) {
+                outlineText.draw(canvas, this, outlineStyle, outlineLight, 0, false);
+            }
             super.onDraw(canvas);
             if (mActiveDigit >= 0) {
                 drawViewfinder(canvas, null);
@@ -268,13 +292,10 @@ public class SettingsPreviewClock extends TextView {
             return;
         }
         final Paint.FontMetricsInt fm = paint.getFontMetricsInt();
-        float baseline = (getHeight() - (fm.descent - fm.ascent)) / 2f - fm.ascent;
-        if (getLayout() != null) {
-            final int lb = getLayout().getLineBaseline(0);
-            if (lb > 0) {
-                baseline = lb;
-            }
-        }
+        // TextView includes vertical gravity and padding in its baseline.
+        int layoutBaseline = getBaseline();
+        float baseline = layoutBaseline >= 0 ? layoutBaseline
+                : (getHeight() - (fm.descent - fm.ascent)) / 2f - fm.ascent;
         if (mGradShader == null || Math.abs(mGradShaderBand - band) > 0.01f
                 || mGradShaderDir != mGradDir) {
             final float sx0 = (getWidth() - band) / 2f + mGradShift;
@@ -340,6 +361,20 @@ public class SettingsPreviewClock extends TextView {
         final float saveScaleX = paint.getTextScaleX();
         final int lift = gradientColonLift(paint);
         final float colonScale = gradientColonScale(paint);
+        if (outlineStyle.enabled()) {
+            outlinePaint.set(paint);
+            for (int i = 0; i < len; i++) {
+                boolean colon = isColonChar(cs.charAt(i));
+                outlinePaint.setTextScaleX(colon ? colonScale : saveScaleX);
+                float fraction = (xs[i] + xs[i + 1]) / (2f * band);
+                int fill = OutlineText.gradientFill(
+                        mGradCols, mGradDir, fraction);
+                OutlineText.prepare(outlinePaint,
+                        outlineStyle.colorFor(fill, outlineLight), outlineStyle.radius());
+                canvas.drawText(cs, i, i + 1, x0 + xs[i], colon ? baseline - lift : baseline,
+                        outlinePaint);
+            }
+        }
         for (int i = 0; i < len; i++) {
             final boolean colon = isColonChar(cs.charAt(i));
             paint.setTextScaleX(colon ? colonScale : saveScaleX);

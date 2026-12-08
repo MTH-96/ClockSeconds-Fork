@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
-import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -15,7 +14,6 @@ import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -28,6 +26,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -66,6 +66,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.NumberPicker;
@@ -98,6 +99,7 @@ import org.json.JSONObject;
 
 import io.github.kelebao.colorosclockseconds.BuildConfig;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
+import io.github.kelebao.colorosclockseconds.PaletteBank;
 import io.github.kelebao.colorosclockseconds.GradientTextSpan;
 import io.github.kelebao.colorosclockseconds.R;
 
@@ -210,7 +212,9 @@ public final class ModuleSettingsActivity extends Activity {
     private int mTaskTapY;
     /** 预览卡顶部半弧刻度盘 drawable（高频刷新旋转）。 */
     private ArcTickDrawable mArcTicks;
-    private final PressTiltEffect mPressTilt = new PressTiltEffect();   // 全卡片按压倾斜效果
+    private final PressTiltEffect mPressTilt = new PressTiltEffect();
+    private boolean mHomeScrollInterceptedDown;
+    private LauncherIcons mLauncherIcons;
     private View mPreviewCard;                    // 预览卡：判断是否滚出屏幕，跳过弧的高频刷新
     private View mColorCard;                      // 数字颜色卡：展开取色时用 translationY 顶住不上移
     private DustTitleView mDustTitle;             // 顶部标题的粉尘点阵效果（点一下会炸开）
@@ -224,6 +228,7 @@ public final class ModuleSettingsActivity extends Activity {
     // 配置缓存：避免预览每秒 3 次 Settings.Secure binder 读取；变化由 ContentObserver 推送刷新。
     private boolean mCfgSeconds;
     private boolean mCfgHourColorOn;
+    private int mCfgPrimaryGradientDir = PaletteBank.INHERIT_DIRECTION;
     private boolean mCfgGradientOn;
     /** 渐变方向（0 水平 / 1 竖直 / 2 对角，vc281）。 */
     private int mCfgGradientDir;
@@ -676,6 +681,10 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgHourColorOn = ClockSecondsConfig.isHourColorEnabled(getContentResolver());
         mCfgHourColor = ClockSecondsConfig.getHourColor(getContentResolver());
         mCfgDigitColors = ClockSecondsConfig.getDigitColors(getContentResolver());
+        PaletteBank bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK);
+        int systemColor = ClockSecondsConfig.getSystemTextColor(getContentResolver(), text());
+        boolean light = ClockSecondsConfig.isLightStatusBarBackground(systemColor);
+        mCfgPrimaryGradientDir = bank.primaryDirection(light, PaletteBank.INHERIT_DIRECTION);
         mAdaptiveColor = ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver());
         reloadLightCaches();
         mCfgGradientOn = ClockSecondsConfig.isGradientEnabled(getContentResolver());
@@ -732,6 +741,7 @@ public final class ModuleSettingsActivity extends Activity {
 
     @Override
     protected void onPause() {
+        mPressTilt.cancelPress();
         super.onPause();
         ticker.removeCallbacks(tick);
         ticker.removeCallbacks(breathTick);
@@ -761,10 +771,12 @@ public final class ModuleSettingsActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        // 全卡片按压倾斜：统一在此驱动（dispatchTouchEvent 是触摸分发最上游，
-        // 无论落在哪张卡的哪个子 View、是否被消费，UP/CANCEL 必然能收到 → 不会「压下去弹不回」）。
-        mPressTilt.onTouch(ev);
-        return super.dispatchTouchEvent(ev);   // 继续正常分发 → 按钮 onClick、页面滚动不受影响
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) mHomeScrollInterceptedDown = false;
+        boolean handled = super.dispatchTouchEvent(ev);
+        // A tap that just stops a fling has no child click target.
+        if (mHomeScrollInterceptedDown) mPressTilt.cancelPress();
+        else mPressTilt.onTouch(ev);
+        return handled;
     }
 
     private void applyStatusBarAppearance() {
@@ -812,7 +824,16 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     private ScrollView buildContentView() {
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                boolean intercepted = super.onInterceptTouchEvent(ev);
+                if (intercepted && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    mHomeScrollInterceptedDown = true;
+                }
+                return intercepted;
+            }
+        };
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{night ? DARK_BG_TOP : LIGHT_BG_TOP,
@@ -890,6 +911,7 @@ public final class ModuleSettingsActivity extends Activity {
         root.setClipChildren(false);
         root.setClipToPadding(false);
         mColumn = root;
+        mLauncherIcons = new LauncherIcons(this);
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -914,6 +936,7 @@ public final class ModuleSettingsActivity extends Activity {
         buildAboutCard(root);
         buildPrimaryButton(root);
         buildFooter(root);
+        buildLauncherIconCard(root);
         return scroll;
     }
 
@@ -1893,7 +1916,7 @@ public final class ModuleSettingsActivity extends Activity {
                 which == 0 ? mCfgGradStart : mCfgGradEnd,
                 which == 0 ? mCfgGradStartLight : mCfgGradEndLight, lightPaletteActive());
         if (stored != ClockSecondsConfig.GRADIENT_COLOR_AUTO) {
-            return stored;
+            return ClockSecondsConfig.decodeGradientColor(stored);
         }
         // U-20261115⑬：AUTO 回落与模块 gradientRawStart/End 同语义——走 slotColor（浅色副键激活时
         // 会解析到副键值），不直接读常规键。
@@ -1925,7 +1948,7 @@ public final class ModuleSettingsActivity extends Activity {
     /** 统一取色入口：数字位走原逻辑，渐变端点走自己的键。 */
     private void applyColor(final int target, final int color) {
         if (target >= 6) {
-            applyGradientColor(target - 6, color);
+            applyGradientColor(target - 6, ClockSecondsConfig.encodeGradientColor(color));
             return;
         }
         applyDigitColor(target, color);
@@ -6748,38 +6771,8 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     // ------------------------------------------------------------------
-    // 桌面图标（vc423：永久显示，不再提供开关）
+    // 桌面图标
     // ------------------------------------------------------------------
-
-    /** 桌面图标（activity-alias）在桌面上的组件名。 */
-    private static final String LAUNCHER_ALIAS_CLASS =
-            "io.github.kelebao.colorosclockseconds.settings.LauncherAlias";
-
-    /** 桌面图标当前是否被用户隐藏。 */
-    private boolean isModuleIconHidden() {
-        try {
-            int state = getPackageManager().getComponentEnabledSetting(
-                    new ComponentName(this, LAUNCHER_ALIAS_CLASS));
-            return state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    /** 隐藏/显示模块桌面图标；只切换 LauncherAlias，不影响 LSPosed 模块入口。 */
-    private boolean setModuleIconHidden(boolean hidden) {
-        try {
-            getPackageManager().setComponentEnabledSetting(
-                    new ComponentName(this, LAUNCHER_ALIAS_CLASS),
-                    hidden ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                            : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                    PackageManager.DONT_KILL_APP);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
 
     /** 设置页「隐藏模块 App 图标」行：标题、说明与开关。 */
     private View buildModuleIconRow() {
@@ -6809,13 +6802,19 @@ public final class ModuleSettingsActivity extends Activity {
         row.addView(texts);
 
         final Switch sw = new Switch(this);
-        sw.setChecked(isModuleIconHidden());
+        sw.setChecked(mLauncherIcons.isHidden());
         styleSwitch(sw);
-        sw.setOnCheckedChangeListener((button, checked) -> {
-            if (!setModuleIconHidden(checked)) {
-                button.setChecked(!checked);
-                Toast.makeText(this, R.string.settings_hide_module_icon_failed,
-                        Toast.LENGTH_LONG).show();
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton button, boolean checked) {
+                try {
+                    mLauncherIcons.setHidden(checked);
+                } catch (RuntimeException failure) {
+                    button.setOnCheckedChangeListener(null);
+                    button.setChecked(mLauncherIcons.isHidden());
+                    button.setOnCheckedChangeListener(this);
+                    showLauncherIconError(failure, R.string.settings_hide_module_icon_failed);
+                }
             }
         });
         row.addView(sw);
@@ -6823,6 +6822,88 @@ public final class ModuleSettingsActivity extends Activity {
         title.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
         desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
         return row;
+    }
+
+    private void buildLauncherIconCard(LinearLayout root) {
+        LinearLayout card = cardNoPress();
+        LinearLayout.LayoutParams cardParams = (LinearLayout.LayoutParams) card.getLayoutParams();
+        cardParams.topMargin = dp(14);
+        cardParams.bottomMargin = 0;
+
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_launcher_icon);
+        title.setTextSize(16f);
+        title.setTextColor(text());
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setAccessibilityHeading(true);
+        card.addView(title);
+
+        RadioGroup choices = new RadioGroup(this);
+        choices.setOrientation(RadioGroup.HORIZONTAL);
+        choices.setPadding(0, dp(12), 0, 0);
+        RadioButton fish = addLauncherIconChoice(choices, R.string.settings_launcher_icon_fish,
+                R.mipmap.ic_launcher, 0);
+        RadioButton dragon = addLauncherIconChoice(choices, R.string.settings_launcher_icon_dragon,
+                R.mipmap.ic_launcher_dragon, dp(8));
+        choices.check(mLauncherIcons.selection() == LauncherIcons.Icon.DRAGON
+                ? dragon.getId() : fish.getId());
+        choices.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int id) {
+                if (id == View.NO_ID) return;
+                try {
+                    mLauncherIcons.select(id == dragon.getId()
+                            ? LauncherIcons.Icon.DRAGON : LauncherIcons.Icon.FISH);
+                } catch (RuntimeException failure) {
+                    group.setOnCheckedChangeListener(null);
+                    group.check(mLauncherIcons.selection() == LauncherIcons.Icon.DRAGON
+                            ? dragon.getId() : fish.getId());
+                    group.setOnCheckedChangeListener(this);
+                    showLauncherIconError(failure, R.string.settings_launcher_icon_failed);
+                }
+            }
+        });
+        card.addView(choices);
+        root.addView(card);
+    }
+
+    private RadioButton addLauncherIconChoice(RadioGroup group, int title, int icon, int marginStart) {
+        RadioButton choice = new RadioButton(this);
+        choice.setId(View.generateViewId());
+        choice.setButtonDrawable((Drawable) null);
+        choice.setGravity(Gravity.CENTER);
+        choice.setText(title);
+        choice.setTextSize(13f);
+        choice.setTextColor(text());
+        choice.setPadding(dp(6), dp(10), dp(6), dp(10));
+        Drawable preview = getDrawable(icon);
+        preview.setBounds(0, 0, dp(48), dp(48));
+        choice.setCompoundDrawables(null, preview, null, null);
+        choice.setCompoundDrawablePadding(dp(6));
+
+        GradientDrawable selected = new GradientDrawable();
+        selected.setCornerRadius(dp(16));
+        selected.setColor((accent() & 0x00ffffff) | 0x22000000);
+        selected.setStroke(dp(1), accent());
+        GradientDrawable idle = new GradientDrawable();
+        idle.setCornerRadius(dp(16));
+        idle.setStroke(dp(1), (text2() & 0x00ffffff) | 0x35000000);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_checked}, selected);
+        states.addState(new int[0], idle);
+        choice.setBackground(new RippleDrawable(ColorStateList.valueOf(
+                (accent() & 0x00ffffff) | 0x30000000), states, null));
+
+        RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        params.setMarginStart(marginStart);
+        group.addView(choice, params);
+        return choice;
+    }
+
+    private void showLauncherIconError(RuntimeException failure, int message) {
+        android.util.Log.w("ClockSeconds", "Unable to update launcher aliases", failure);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void buildAboutCard(LinearLayout root) {
@@ -6950,11 +7031,11 @@ public final class ModuleSettingsActivity extends Activity {
             }
             // 自己画（见 SettingsPreviewClock 注释）：色带起点 = 文字左边缘，不再依赖 shader 原点。
 
-            ((SettingsPreviewClock) previewView).setGradientDirection(mCfgGradientDir);
+            ((SettingsPreviewClock) previewView).setGradientDirection(
+                    mCfgPrimaryGradientDir < 0 ? mCfgGradientDir : mCfgPrimaryGradientDir);
             ((SettingsPreviewClock) previewView).setGradientShift(gradXOffUse);
             ((SettingsPreviewClock) previewView).setGradientColors(
-                    adaptPreviewColor(gradientTargetColor(0)),
-                    adaptPreviewColor(gradientTargetColor(1)));
+                    adaptPreviewColor(gradientTargetColor(0)), adaptPreviewColor(gradientTargetColor(1)));
 
         } else {
             ((SettingsPreviewClock) previewView).clearGradient();
@@ -6986,10 +7067,8 @@ public final class ModuleSettingsActivity extends Activity {
                     continue;   // 跟随系统且不淡：用默认文字色，不必加 span
                 }
                 // 「跟随系统」时用状态栏采样回来的文字色，才和状态栏一模一样。
-                final int shown = follow
-                        ? (color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW
-                                ? adaptPreviewColor(color) : text())
-                        : adaptPreviewColor(color);
+                final int shown = follow && color != ClockSecondsConfig.DIGIT_COLOR_FOLLOW
+                        ? text() : adaptPreviewColor(color);
                 sb.setSpan(new ForegroundColorSpan(dim ? dimColor(shown) : shown), i, i + 1,
                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }

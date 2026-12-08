@@ -99,6 +99,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".settings.DragonLauncherAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dragon"
+            android:label="@string/launcher_label"
+            android:roundIcon="@mipmap/ic_launcher_dragon"
+            android:targetActivity=".settings.ModuleSettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!-- 桌面时间组件（默认关闭；用户在设置页打开后，从桌面长按添加） -->
         <receiver
             android:name=".widget.DesktopClockWidgetProvider"

@@ -3,20 +3,17 @@ package io.github.kelebao.colorosclockseconds.settings;
 import android.graphics.Color;
 
 /**
- * HSV 取色状态机（vc328）：把「色相/饱和/明度三值 + 明度下限 + 进度换算」从各页面的
+ * HSV 取色状态机（vc328）：把「色相/饱和/明度三值 + 进度换算」从各页面的
  * 滑杆监听里抽出来共用。UI 形态（三条窄条 / 2D 方块盘）只负责把用户触摸换算成
  * {@link #applyProgress} 或 {@link #applyHsv}，写入经 {@link Listener} 回调给页面——
  * 之后调色盘换新形态时只换 UI，不动取色状态逻辑。
  */
 public final class HsvColorController {
 
-    /** 状态推进后的回调：color 已含明度下限修正，可直接写入目标键。 */
+    /** 状态推进后的回调：color 可直接写入目标键。 */
     public interface Listener {
         void onColorChanged(int color, float hue, float sat, float val);
     }
-
-    /** 明度下限：全黑会看不出来在改色，与旧三条滑杆一致取 0.08。 */
-    public static final float MIN_VAL = 0.08f;
 
     private float mHue;
     private float mSat = 1f;
@@ -55,14 +52,14 @@ public final class HsvColorController {
         return mVal;
     }
 
-    /** 当前颜色（明度按 {@link #MIN_VAL} 兜底）。 */
+    /** Current color across the full HSV range, including pure black and white. */
     public int getColor() {
-        return Color.HSVToColor(new float[]{mHue, mSat, Math.max(MIN_VAL, mVal)});
+        return Color.HSVToColor(new float[]{mHue, mSat, mVal});
     }
 
     /** 三条 SeekBar 进度（0..255）推进状态并回调：色相 / 饱和度 / 明度。 */
     public void applyProgress(int hueProgress, int satProgress, int valProgress) {
-        mHue = hueProgress / 255f * 360f;
+        mHue = hueProgress == 255 ? 0f : hueProgress / 255f * 360f;
         mSat = satProgress / 255f;
         mVal = valProgress / 255f;
         notifyChanged();
@@ -93,7 +90,7 @@ public final class HsvColorController {
 
     private void notifyChanged() {
         if (mListener != null) {
-            mListener.onColorChanged(getColor(), mHue, mSat, Math.max(MIN_VAL, mVal));
+            mListener.onColorChanged(getColor(), mHue, mSat, mVal);
         }
     }
 }
