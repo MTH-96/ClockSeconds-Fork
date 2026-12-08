@@ -7,7 +7,6 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -49,6 +48,9 @@ public final class StatusColorSettingsActivity extends Activity {
     private final int[] colorLabels = {R.string.settings_battery_color_low,
             R.string.settings_battery_color_medium, R.string.settings_battery_color_high};
     private final TextView[] swatches = new TextView[ClockSecondsConfig.DIGIT_COUNT];
+    private final GradientStopSwatch[] stops = new GradientStopSwatch[PaletteBank.Target.ICONS.colorCount];
+    private LinearLayout singleSwatchRow;
+    private LinearLayout gradientSwatchRow;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable writeBattery = this::flushBattery;
     private LinkedClockColors sharedClock;
@@ -364,25 +366,34 @@ public final class StatusColorSettingsActivity extends Activity {
         sharedLabel.setTextColor(ColorSettingsStyle.muted(night));
         sharedLabel.setPadding(0, dp(10), 0, 0);
         colorTargets.addView(sharedLabel);
-        LinearLayout row = new LinearLayout(this);
-        colorTargets.addView(row);
+        singleSwatchRow = new LinearLayout(this);
+        colorTargets.addView(singleSwatchRow);
         for (int i = 0; i < swatches.length; i++) {
-            final int index = i;
+            int index = i;
             TextView swatch = label("", 13);
             swatch.setGravity(Gravity.CENTER);
             swatch.setFocusable(true);
-            swatches[i] = swatch;
-            swatch.setOnClickListener(v -> {
-                if (range == index) return;
-                colorEditor.finishEditing();
-                range = index;
-                refreshColorEditor();
-            });
+            swatch.setOnClickListener(v -> selectSwatch(index));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1);
             params.topMargin = dp(12);
             if (i > 0) params.setMarginStart(dp(5));
-            row.addView(swatch, params);
+            singleSwatchRow.addView(swatch, params);
+            swatches[i] = swatch;
         }
+
+        gradientSwatchRow = new LinearLayout(this);
+        gradientSwatchRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams gradientParams = new LinearLayout.LayoutParams(-1, -2);
+        gradientParams.topMargin = dp(14);
+        colorTargets.addView(gradientSwatchRow, gradientParams);
+        for (int i = 0; i < stops.length; i++) {
+            int index = i;
+            GradientStopSwatch stop = new GradientStopSwatch(this);
+            stop.setOnClickListener(v -> selectSwatch(index));
+            gradientSwatchRow.addView(stop, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            stops[i] = stop;
+        }
+
         colorEditor = new PaletteColorEditor(this, night, this::pickColor);
         colorTargets.addView(colorEditor);
         directionRow = new GradientDirectionRow(this, night, direction -> {
@@ -504,35 +515,48 @@ public final class StatusColorSettingsActivity extends Activity {
         else refreshNotification();
     }
 
+    private void selectSwatch(int index) {
+        if (range == index) return;
+        colorEditor.finishEditing();
+        range = index;
+        refreshColorEditor();
+    }
+
     private void updateSwatches(int[] colors) {
+        singleSwatchRow.setVisibility(gradientPage ? View.GONE : View.VISIBLE);
+        gradientSwatchRow.setVisibility(gradientPage ? View.VISIBLE : View.GONE);
+        if (gradientPage) {
+            int margin = dp(colors.length == 2 ? 22 : 12);
+            for (int i = 0; i < stops.length; i++) {
+                GradientStopSwatch stop = stops[i];
+                stop.setVisibility(i < colors.length ? View.VISIBLE : View.GONE);
+                if (i >= colors.length) continue;
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) stop.getLayoutParams();
+                if (params.leftMargin != margin) {
+                    params.setMargins(margin, 0, margin, 0);
+                    stop.setLayoutParams(params);
+                }
+                int color = ClockSecondsConfig.decodeGradientColor(colors[i]);
+                String name = i == 0 ? getString(R.string.settings_gradient_start)
+                        : i == colors.length - 1 ? getString(R.string.settings_gradient_end)
+                        : getString(R.string.settings_palette_color_number, i + 1);
+                stop.setContentDescription(name + " " + PaletteColorEditor.hexRgb(color));
+                stop.showColor(color, range == i);
+            }
+            return;
+        }
+
         boolean sharesClock = editsSharedClock();
         String[] digitLabels = getString(R.string.settings_digit_slots).split(",");
         for (int i = 0; i < swatches.length; i++) {
             TextView swatch = swatches[i];
             swatch.setVisibility(i < colors.length ? View.VISIBLE : View.GONE);
             if (i >= colors.length) continue;
-            int tint = ClockSecondsConfig.decodeGradientColor(colors[i]);
-            String name;
-            if (gradientPage) {
-                name = i == 0 ? getString(R.string.settings_gradient_start)
-                        : i == colors.length - 1 ? getString(R.string.settings_gradient_end)
-                        : getString(R.string.settings_palette_color_number, i + 1);
-                swatch.setText("");
-                GradientDrawable dot = round(tint, 999);
-                dot.setBounds(0, 0, dp(24), dp(24));
-                dot.setStroke(dp(1), ColorSettingsStyle.accent(night));
-                swatch.setCompoundDrawables(null, dot, null, null);
-                swatch.setPadding(0, dp(9), 0, dp(9));
-            } else {
-                name = sharesClock && i < digitLabels.length ? digitLabels[i]
-                        : batteryPage ? getString(colorLabels[i])
-                        : getString(R.string.settings_palette_color_number, i + 1);
-                swatch.setText(sharesClock ? name : batteryPage ? getString(BATTERY_RANGES[i]) : Integer.toString(i + 1));
-                swatch.setCompoundDrawables(null, null, null, null);
-                swatch.setPadding(0, 0, 0, 0);
-            }
-            swatch.setContentDescription(name + " " + PaletteColorEditor.hexRgb(tint));
-            swatch.setSelected(range == i);
+            String name = sharesClock && i < digitLabels.length ? digitLabels[i]
+                    : batteryPage ? getString(colorLabels[i])
+                    : getString(R.string.settings_palette_color_number, i + 1);
+            swatch.setText(sharesClock ? name : batteryPage ? getString(BATTERY_RANGES[i]) : Integer.toString(i + 1));
+            swatch.setContentDescription(name + " " + PaletteColorEditor.hexRgb(colors[i]));
             ColorSettingsStyle.segment(swatch, night, range == i);
         }
     }
@@ -784,13 +808,6 @@ public final class StatusColorSettingsActivity extends Activity {
         text.setTextSize(size);
         text.setTextColor(ColorSettingsStyle.text(night));
         return text;
-    }
-
-    private GradientDrawable round(int color, int radius) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(dp(radius));
-        return bg;
     }
 
     private static void watch(EditText input, java.util.function.Consumer<String> edited) {

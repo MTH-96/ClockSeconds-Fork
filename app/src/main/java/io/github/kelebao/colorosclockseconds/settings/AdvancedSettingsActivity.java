@@ -38,7 +38,6 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.github.kelebao.colorosclockseconds.BreathSwatchDrawable;
 import io.github.kelebao.colorosclockseconds.HsvPickerView;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.R;
@@ -132,13 +131,7 @@ public class AdvancedSettingsActivity extends Activity {
     private int mSlotTarget;
     private TextView mEditingHex;
     private TextView[] mSlotPills;
-    /** 渐变页四个圆形色标（t6）：wrap（Ripple+选中环）与下方 ①②③④ 小字。 */
-    private FrameLayout[] mStopCircles;
-    private TextView[] mStopLabels;
-    /** 渐变页选中色圆的呼吸涟漪 Drawable（照搬首页起点/终点色点，breathTick 每 50ms 推进相位）。 */
-    private BreathSwatchDrawable mGradBreath;
-    /** 与首页 EDGE_SOLID_RATIO 一致：实心圆占容器比例，外部留白给涟漪扩散。 */
-    private static final float GRAD_SOLID_RATIO = 14f / 24f;
+    private GradientStopSwatch[] mStopCircles;
     /** 渐变页端点预览条：onDraw 实时读键，写入后 invalidate 即刷新。 */
     private final java.util.concurrent.atomic.AtomicInteger mWriteSeq =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -152,19 +145,6 @@ public class AdvancedSettingsActivity extends Activity {
      * 回读窗口结束后清掉，回到以 Secure 为唯一真源。
      */
     private final java.util.HashMap<Integer, Integer> mPendingStopColors = new java.util.HashMap<>();
-
-    /** 照搬首页：选中色圆呼吸涟漪相位推进（每 50ms 一次）。 */
-    private final Runnable breathTick = new Runnable() {
-        @Override
-        public void run() {
-            long now = System.currentTimeMillis();
-            if (mGradBreath != null) {
-                mGradBreath.setPhase((now % BreathSwatchDrawable.RIPPLE_PERIOD_MS)
-                        / (float) BreathSwatchDrawable.RIPPLE_PERIOD_MS);
-            }
-            handler.postDelayed(this, 50L);
-        }
-    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -339,10 +319,6 @@ public class AdvancedSettingsActivity extends Activity {
             mPreviewClock.refreshNow();
         }
         syncSlidersToColor();
-        if (mGradPage) {
-            handler.removeCallbacks(breathTick);
-            handler.post(breathTick);
-        }
     }
 
     @Override
@@ -355,7 +331,6 @@ public class AdvancedSettingsActivity extends Activity {
         if (mPreviewClock != null) {
             mPreviewClock.setAutoTick(false);
         }
-        handler.removeCallbacks(breathTick);
     }
 
     // ==================================================================
@@ -961,15 +936,9 @@ public class AdvancedSettingsActivity extends Activity {
         if (mGradPage) {
             // U-20261118⑪：两个端点圆圈在这一行居中、等距分开；删除 ①② 文字标签（编辑行仍保留编号）。
             selRow.setGravity(Gravity.CENTER);
-            mStopCircles = new FrameLayout[GRAD_UI_STOPS];
-            mStopLabels = null;
+            mStopCircles = new GradientStopSwatch[GRAD_UI_STOPS];
             for (int i = 0; i < GRAD_UI_STOPS; i++) {
-                FrameLayout wrap = new FrameLayout(this);
-                BreathSwatchDrawable placeholder = new BreathSwatchDrawable(
-                        isNight() ? 0xFF3A3152 : 0xFFD8D4E8, false, accent(), 0f, GRAD_SOLID_RATIO);
-                wrap.setBackground(placeholder);
-                wrap.setClickable(true);
-                wrap.setFocusable(true);
+                GradientStopSwatch wrap = new GradientStopSwatch(this);
                 final int which = i;
                 wrap.setOnClickListener(v -> {
                     if (mGradTarget == which) {
@@ -1262,18 +1231,13 @@ public class AdvancedSettingsActivity extends Activity {
         }
     }
 
-    /**
-     * 刷新渐变页圆角色标：照搬首页起点/终点色点效果——底色=当前色标颜色（浅色页签读副键），
-     * 选中=常驻呼吸涟漪（BreathSwatchDrawable，由 breathTick 每 50ms 推进相位），未选中=纯色圆。
-     * 色标未自定义（AUTO）时用暗灰占位。
-     */
+    /** Refreshes the two endpoint colors, including an unconfirmed write. */
     private void refreshStopCircles() {
         if (mStopCircles == null) {
             return;
         }
-        mGradBreath = null;
         for (int i = 0; i < mStopCircles.length; i++) {
-            FrameLayout wrap = mStopCircles[i];
+            GradientStopSwatch wrap = mStopCircles[i];
             if (wrap == null) {
                 continue;
             }
@@ -1305,14 +1269,9 @@ public class AdvancedSettingsActivity extends Activity {
                 color = palette.gradientEdge(i != 0);
                 isAuto = false;
             }
-            final boolean selected = (i == mGradTarget);
-            // 照搬首页：色点=实心圆 + （选中时）同色呼吸涟漪；不另加 accent 描边环。
-            BreathSwatchDrawable bg = new BreathSwatchDrawable(ClockSecondsConfig.decodeGradientColor(color), selected, accent(), 0f,
-                    GRAD_SOLID_RATIO);
-            wrap.setBackground(bg);
-            if (selected) {
-                mGradBreath = bg;
-            }
+            wrap.showColor(ClockSecondsConfig.decodeGradientColor(color), i == mGradTarget);
+            wrap.setContentDescription(getString(i == 0 ? R.string.settings_gradient_start
+                    : R.string.settings_gradient_end));
             // AUTO 占位：圆心叠「AUTO」小字（accent 自适应），可见不隐形。
             if (isAuto) {
                 TextView auto = wrap.getChildCount() > 0 && wrap.getChildAt(0) instanceof TextView
@@ -1331,9 +1290,6 @@ public class AdvancedSettingsActivity extends Activity {
                 for (int k = wrap.getChildCount() - 1; k >= 0; k--) {
                     wrap.removeView(wrap.getChildAt(k));
                 }
-            }
-            if (mStopLabels != null && i < mStopLabels.length && mStopLabels[i] != null) {
-                mStopLabels[i].setTextColor(selected ? 0xFFB9A6F5 : text2());
             }
         }
     }

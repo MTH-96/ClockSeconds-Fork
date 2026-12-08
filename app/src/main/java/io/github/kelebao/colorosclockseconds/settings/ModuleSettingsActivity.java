@@ -211,7 +211,8 @@ public final class ModuleSettingsActivity extends Activity {
     private int mTaskTapY;
     /** 预览卡顶部半弧刻度盘 drawable（高频刷新旋转）。 */
     private ArcTickDrawable mArcTicks;
-    private final PressTiltEffect mPressTilt = new PressTiltEffect();   // 全卡片按压倾斜效果
+    private final PressTiltEffect mPressTilt = new PressTiltEffect();
+    private boolean mHomeScrollInterceptedDown;
     private View mPreviewCard;                    // 预览卡：判断是否滚出屏幕，跳过弧的高频刷新
     private View mColorCard;                      // 数字颜色卡：展开取色时用 translationY 顶住不上移
     private DustTitleView mDustTitle;             // 顶部标题的粉尘点阵效果（点一下会炸开）
@@ -738,6 +739,7 @@ public final class ModuleSettingsActivity extends Activity {
 
     @Override
     protected void onPause() {
+        mPressTilt.cancelPress();
         super.onPause();
         ticker.removeCallbacks(tick);
         ticker.removeCallbacks(breathTick);
@@ -767,10 +769,12 @@ public final class ModuleSettingsActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        // 全卡片按压倾斜：统一在此驱动（dispatchTouchEvent 是触摸分发最上游，
-        // 无论落在哪张卡的哪个子 View、是否被消费，UP/CANCEL 必然能收到 → 不会「压下去弹不回」）。
-        mPressTilt.onTouch(ev);
-        return super.dispatchTouchEvent(ev);   // 继续正常分发 → 按钮 onClick、页面滚动不受影响
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) mHomeScrollInterceptedDown = false;
+        boolean handled = super.dispatchTouchEvent(ev);
+        // A tap that just stops a fling has no child click target.
+        if (mHomeScrollInterceptedDown) mPressTilt.cancelPress();
+        else mPressTilt.onTouch(ev);
+        return handled;
     }
 
     private void applyStatusBarAppearance() {
@@ -818,7 +822,16 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     private ScrollView buildContentView() {
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                boolean intercepted = super.onInterceptTouchEvent(ev);
+                if (intercepted && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    mHomeScrollInterceptedDown = true;
+                }
+                return intercepted;
+            }
+        };
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{night ? DARK_BG_TOP : LIGHT_BG_TOP,
