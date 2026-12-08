@@ -314,4 +314,8 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_palette_sunset">Canyon sunset</string>
     <string name="settings_palette_forest">Forest mist</string>
     <string name="settings_palette_aurora">Aurora</string>
+    <string name="settings_launcher_icon">Ícone da tela inicial</string>
+    <string name="settings_launcher_icon_fish">DeepSeek Big Fish</string>
+    <string name="settings_launcher_icon_dragon">ChatGPT White Dragon</string>
+    <string name="settings_launcher_icon_failed">Não foi possível alterar o ícone da tela inicial</string>
 </resources>

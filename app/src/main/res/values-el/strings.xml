@@ -314,4 +314,8 @@
     <string name="settings_palette_sunset">Canyon sunset</string>
     <string name="settings_palette_forest">Forest mist</string>
     <string name="settings_palette_aurora">Aurora</string>
+    <string name="settings_launcher_icon">Εικονίδιο αρχικής οθόνης</string>
+    <string name="settings_launcher_icon_fish">DeepSeek Big Fish</string>
+    <string name="settings_launcher_icon_dragon">ChatGPT White Dragon</string>
+    <string name="settings_launcher_icon_failed">Δεν ήταν δυνατή η αλλαγή του εικονιδίου αρχικής οθόνης</string>
 </resources>

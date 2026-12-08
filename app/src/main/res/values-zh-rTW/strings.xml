@@ -314,4 +314,8 @@
     <string name="settings_palette_sunset">峽谷夕照</string>
     <string name="settings_palette_forest">松霧淺金</string>
     <string name="settings_palette_aurora">藍紫極光</string>
+    <string name="settings_launcher_icon">桌面圖示</string>
+    <string name="settings_launcher_icon_fish">DeepSeek 大肥魚</string>
+    <string name="settings_launcher_icon_dragon">ChatGPT 白龍娘</string>
+    <string name="settings_launcher_icon_failed">無法切換桌面圖示</string>
 </resources>

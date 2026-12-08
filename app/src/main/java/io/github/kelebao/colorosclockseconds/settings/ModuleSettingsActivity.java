@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
-import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -15,7 +14,6 @@ import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -28,6 +26,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -66,6 +66,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.NumberPicker;
@@ -213,6 +214,7 @@ public final class ModuleSettingsActivity extends Activity {
     private ArcTickDrawable mArcTicks;
     private final PressTiltEffect mPressTilt = new PressTiltEffect();
     private boolean mHomeScrollInterceptedDown;
+    private LauncherIcons mLauncherIcons;
     private View mPreviewCard;                    // 预览卡：判断是否滚出屏幕，跳过弧的高频刷新
     private View mColorCard;                      // 数字颜色卡：展开取色时用 translationY 顶住不上移
     private DustTitleView mDustTitle;             // 顶部标题的粉尘点阵效果（点一下会炸开）
@@ -909,6 +911,7 @@ public final class ModuleSettingsActivity extends Activity {
         root.setClipChildren(false);
         root.setClipToPadding(false);
         mColumn = root;
+        mLauncherIcons = new LauncherIcons(this);
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -933,6 +936,7 @@ public final class ModuleSettingsActivity extends Activity {
         buildAboutCard(root);
         buildPrimaryButton(root);
         buildFooter(root);
+        buildLauncherIconCard(root);
         return scroll;
     }
 
@@ -6767,38 +6771,8 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     // ------------------------------------------------------------------
-    // 桌面图标（vc423：永久显示，不再提供开关）
+    // 桌面图标
     // ------------------------------------------------------------------
-
-    /** 桌面图标（activity-alias）在桌面上的组件名。 */
-    private static final String LAUNCHER_ALIAS_CLASS =
-            "io.github.kelebao.colorosclockseconds.settings.LauncherAlias";
-
-    /** 桌面图标当前是否被用户隐藏。 */
-    private boolean isModuleIconHidden() {
-        try {
-            int state = getPackageManager().getComponentEnabledSetting(
-                    new ComponentName(this, LAUNCHER_ALIAS_CLASS));
-            return state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    /** 隐藏/显示模块桌面图标；只切换 LauncherAlias，不影响 LSPosed 模块入口。 */
-    private boolean setModuleIconHidden(boolean hidden) {
-        try {
-            getPackageManager().setComponentEnabledSetting(
-                    new ComponentName(this, LAUNCHER_ALIAS_CLASS),
-                    hidden ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                            : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                    PackageManager.DONT_KILL_APP);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
 
     /** 设置页「隐藏模块 App 图标」行：标题、说明与开关。 */
     private View buildModuleIconRow() {
@@ -6828,13 +6802,19 @@ public final class ModuleSettingsActivity extends Activity {
         row.addView(texts);
 
         final Switch sw = new Switch(this);
-        sw.setChecked(isModuleIconHidden());
+        sw.setChecked(mLauncherIcons.isHidden());
         styleSwitch(sw);
-        sw.setOnCheckedChangeListener((button, checked) -> {
-            if (!setModuleIconHidden(checked)) {
-                button.setChecked(!checked);
-                Toast.makeText(this, R.string.settings_hide_module_icon_failed,
-                        Toast.LENGTH_LONG).show();
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton button, boolean checked) {
+                try {
+                    mLauncherIcons.setHidden(checked);
+                } catch (RuntimeException failure) {
+                    button.setOnCheckedChangeListener(null);
+                    button.setChecked(mLauncherIcons.isHidden());
+                    button.setOnCheckedChangeListener(this);
+                    showLauncherIconError(failure, R.string.settings_hide_module_icon_failed);
+                }
             }
         });
         row.addView(sw);
@@ -6842,6 +6822,88 @@ public final class ModuleSettingsActivity extends Activity {
         title.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
         desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
         return row;
+    }
+
+    private void buildLauncherIconCard(LinearLayout root) {
+        LinearLayout card = cardNoPress();
+        LinearLayout.LayoutParams cardParams = (LinearLayout.LayoutParams) card.getLayoutParams();
+        cardParams.topMargin = dp(14);
+        cardParams.bottomMargin = 0;
+
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_launcher_icon);
+        title.setTextSize(16f);
+        title.setTextColor(text());
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setAccessibilityHeading(true);
+        card.addView(title);
+
+        RadioGroup choices = new RadioGroup(this);
+        choices.setOrientation(RadioGroup.HORIZONTAL);
+        choices.setPadding(0, dp(12), 0, 0);
+        RadioButton fish = addLauncherIconChoice(choices, R.string.settings_launcher_icon_fish,
+                R.mipmap.ic_launcher, 0);
+        RadioButton dragon = addLauncherIconChoice(choices, R.string.settings_launcher_icon_dragon,
+                R.mipmap.ic_launcher_dragon, dp(8));
+        choices.check(mLauncherIcons.selection() == LauncherIcons.Icon.DRAGON
+                ? dragon.getId() : fish.getId());
+        choices.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int id) {
+                if (id == View.NO_ID) return;
+                try {
+                    mLauncherIcons.select(id == dragon.getId()
+                            ? LauncherIcons.Icon.DRAGON : LauncherIcons.Icon.FISH);
+                } catch (RuntimeException failure) {
+                    group.setOnCheckedChangeListener(null);
+                    group.check(mLauncherIcons.selection() == LauncherIcons.Icon.DRAGON
+                            ? dragon.getId() : fish.getId());
+                    group.setOnCheckedChangeListener(this);
+                    showLauncherIconError(failure, R.string.settings_launcher_icon_failed);
+                }
+            }
+        });
+        card.addView(choices);
+        root.addView(card);
+    }
+
+    private RadioButton addLauncherIconChoice(RadioGroup group, int title, int icon, int marginStart) {
+        RadioButton choice = new RadioButton(this);
+        choice.setId(View.generateViewId());
+        choice.setButtonDrawable((Drawable) null);
+        choice.setGravity(Gravity.CENTER);
+        choice.setText(title);
+        choice.setTextSize(13f);
+        choice.setTextColor(text());
+        choice.setPadding(dp(6), dp(10), dp(6), dp(10));
+        Drawable preview = getDrawable(icon);
+        preview.setBounds(0, 0, dp(48), dp(48));
+        choice.setCompoundDrawables(null, preview, null, null);
+        choice.setCompoundDrawablePadding(dp(6));
+
+        GradientDrawable selected = new GradientDrawable();
+        selected.setCornerRadius(dp(16));
+        selected.setColor((accent() & 0x00ffffff) | 0x22000000);
+        selected.setStroke(dp(1), accent());
+        GradientDrawable idle = new GradientDrawable();
+        idle.setCornerRadius(dp(16));
+        idle.setStroke(dp(1), (text2() & 0x00ffffff) | 0x35000000);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_checked}, selected);
+        states.addState(new int[0], idle);
+        choice.setBackground(new RippleDrawable(ColorStateList.valueOf(
+                (accent() & 0x00ffffff) | 0x30000000), states, null));
+
+        RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        params.setMarginStart(marginStart);
+        group.addView(choice, params);
+        return choice;
+    }
+
+    private void showLauncherIconError(RuntimeException failure, int message) {
+        android.util.Log.w("ClockSeconds", "Unable to update launcher aliases", failure);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void buildAboutCard(LinearLayout root) {

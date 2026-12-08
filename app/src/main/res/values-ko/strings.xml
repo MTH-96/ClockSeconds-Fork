@@ -314,4 +314,8 @@
     <string name="settings_palette_sunset">Canyon sunset</string>
     <string name="settings_palette_forest">Forest mist</string>
     <string name="settings_palette_aurora">Aurora</string>
+    <string name="settings_launcher_icon">홈 화면 아이콘</string>
+    <string name="settings_launcher_icon_fish">DeepSeek Big Fish</string>
+    <string name="settings_launcher_icon_dragon">ChatGPT White Dragon</string>
+    <string name="settings_launcher_icon_failed">홈 화면 아이콘을 변경할 수 없습니다</string>
 </resources>

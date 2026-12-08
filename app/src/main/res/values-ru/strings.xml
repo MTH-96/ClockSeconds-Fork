@@ -314,4 +314,8 @@
     <string name="settings_palette_sunset">Canyon sunset</string>
     <string name="settings_palette_forest">Forest mist</string>
     <string name="settings_palette_aurora">Aurora</string>
+    <string name="settings_launcher_icon">Значок на главном экране</string>
+    <string name="settings_launcher_icon_fish">DeepSeek Big Fish</string>
+    <string name="settings_launcher_icon_dragon">ChatGPT White Dragon</string>
+    <string name="settings_launcher_icon_failed">Не удалось изменить значок на главном экране</string>
 </resources>

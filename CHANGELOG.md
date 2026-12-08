@@ -1,5 +1,10 @@
 # 更新日志（Changelog）
 
+## ClockSeconds-Fork v1.2（vc628）
+
+- 首頁底部可在 DeepSeek 大肥魚與 ChatGPT 白龍娘之間切換桌面圖示。
+- 圖示隱藏期間仍可預選款式，重新顯示時會套用上次選擇。
+
 ## ClockSeconds-Fork v1.2（vc627）
 
 - 電量與通知列的漸層色標共用時間頁的透明底圓形色點與同色選取漣漪。

@@ -314,4 +314,8 @@
     <string name="settings_palette_sunset">Canyon sunset</string>
     <string name="settings_palette_forest">Forest mist</string>
     <string name="settings_palette_aurora">Aurora</string>
+    <string name="settings_launcher_icon">نماد صفحهٔ اصلی</string>
+    <string name="settings_launcher_icon_fish">DeepSeek Big Fish</string>
+    <string name="settings_launcher_icon_dragon">ChatGPT White Dragon</string>
+    <string name="settings_launcher_icon_failed">تغییر نماد صفحهٔ اصلی ممکن نبود</string>
 </resources>

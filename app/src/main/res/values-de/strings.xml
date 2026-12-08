@@ -314,4 +314,8 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_palette_sunset">Canyon sunset</string>
     <string name="settings_palette_forest">Forest mist</string>
     <string name="settings_palette_aurora">Aurora</string>
+    <string name="settings_launcher_icon">Startbildschirm-Symbol</string>
+    <string name="settings_launcher_icon_fish">DeepSeek Big Fish</string>
+    <string name="settings_launcher_icon_dragon">ChatGPT White Dragon</string>
+    <string name="settings_launcher_icon_failed">Das Startbildschirm-Symbol konnte nicht geändert werden</string>
 </resources>
