@@ -12,6 +12,25 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class PaletteBankTest {
+    @Test public void iconGradientEndpointsDoNotReplaceMonoColors() {
+        PaletteBank bank = PaletteBank.defaults(PaletteBank.Target.ICONS);
+        PaletteBank.Palette old = bank.slot(true, 1);
+        PaletteBank saved = bank.withSlot(true, 1, old.withGradient(0xFFAABBCC, 0xFF556677));
+        PaletteBank.Palette restored = PaletteBank.decode(PaletteBank.Target.ICONS, saved.encode()).slot(true, 1);
+        assertArrayEquals(old.toArray(), restored.toArray());
+        assertArrayEquals(new int[]{0xFFAABBCC, 0xFF556677}, restored.gradientColors());
+    }
+
+    @Test public void batteryGradientBackupKeepsAllThreePairs() {
+        PaletteBank bank = PaletteBank.defaults(PaletteBank.Target.BATTERY);
+        PaletteBank.Palette original = bank.slot(false, 2);
+        BatteryGradients expected = original.batteryGradients().withStops(1, 0xFF123456, 0xFF345678);
+        PaletteBank saved = bank.withSlot(false, 2, original.withGradient(expected.toArray()));
+        PaletteBank.Palette restored = PaletteBank.decode(PaletteBank.Target.BATTERY, saved.encode()).slot(false, 2);
+        assertArrayEquals(original.toArray(), restored.toArray());
+        assertEquals(expected, restored.batteryGradients());
+    }
+
     @Test
     public void legacyManualSelectionIsDroppedButItsColorsSurvive() {
         for (PaletteBank.Target target : PaletteBank.Target.values()) {

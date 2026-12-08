@@ -8154,6 +8154,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     light ? colors.lightMediumColor() : colors.mediumColor(),
                     light ? colors.lightHighColor() : colors.highColor());
         }
+        if (battery && colors.mode() == BatteryColors.SEGMENTED_GRADIENT) {
+            boolean light = colors.adaptive() && ClockSecondsConfig.isLightStatusBarBackground(systemColor);
+            return new PaletteBank.Palette(colors.gradients(light).toArray());
+        }
         if (battery ? colors.mode() != BatteryColors.GRADIENT : !sStatusIconGradientOn) {
             return new PaletteBank.Palette(systemColor, systemColor);
         }
@@ -8166,7 +8170,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!palette.enabled()) return null;
         TextView clock = sClockView;
         return palette.colors(systemOutlineTextColor(Color.WHITE),
-                clock != null && clock == sPaletteSceneClock.get());
+                clock != null && clock == sPaletteSceneClock.get(),
+                palette == BATTERY_PALETTES && sBatteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT);
     }
 
     private static void installPaletteColorCallback(TextView view) {
@@ -8228,7 +8233,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                               boolean battery) {
         Integer background = palette.autoContrast(systemColor) ? iconBackdrop(battery) : null;
         PaletteBank.Palette primary = background == null ? null : primaryRowPalette(clock, systemColor, battery);
-        return palette.resolve(systemColor, background, primary, false);
+        return palette.resolve(systemColor, background, primary,
+                battery && sBatteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT);
     }
 
     private static Integer iconBackdrop(boolean battery) {
@@ -8367,7 +8373,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 if (!batteryOutline.enabled()) return;
                 style = batteryOutline;
                 BatteryColors colors = sBatteryColors;
-                tint = statusPalette(BATTERY_PALETTES) != null ? batteryThresholdTint(colors) : switch (colors.mode()) {
+                PaletteBank.Palette palette = statusPalette(BATTERY_PALETTES);
+                tint = palette != null || colors.mode() == BatteryColors.SEGMENTED_GRADIENT
+                        ? batteryRangeTint(colors, palette) : switch (colors.mode()) {
                     case BatteryColors.THRESHOLDS -> batteryThresholdTint(colors);
                     case BatteryColors.GRADIENT -> sampleStatusIconColor(view);
                     default -> 0;
@@ -8403,7 +8411,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         BATTERY_TEXT_DRAWS.add(view);
         PaletteBank.Palette palette = statusPalette(BATTERY_PALETTES);
-        int direction = usePalette || colors.mode() == BatteryColors.GRADIENT
+        int direction = usePalette || colors.usesGradient()
                 ? rowDirection(true, palette) : PaletteBank.INHERIT_DIRECTION;
         android.graphics.Shader gradient = customRowShader(true, palette, direction, 0, 0,
                 view.getWidth(), view.getHeight());
@@ -9403,15 +9411,49 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static int rowDirection(boolean battery, PaletteBank.Palette palette) {
-        if (palette != null) return palette.directionOr(PaletteBank.INHERIT_DIRECTION);
+        BatteryColors colors = sBatteryColors;
+        if (battery && colors.mode() == BatteryColors.THRESHOLDS) return PaletteBank.INHERIT_DIRECTION;
+        if (palette != null) {
+            boolean rangeGradient = battery && (colors.usesGradient() || palette.hasGradientStops());
+            return palette.directionOr(rangeGradient || (!battery && sGradientOn)
+                    ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL : PaletteBank.INHERIT_DIRECTION);
+        }
         RuntimePalette runtime = battery ? BATTERY_PALETTES : ICON_PALETTES;
-        return runtime.primaryDirection(systemOutlineTextColor(Color.WHITE), PaletteBank.INHERIT_DIRECTION);
+        int fallback = battery && colors.mode() == BatteryColors.SEGMENTED_GRADIENT
+                ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL : PaletteBank.INHERIT_DIRECTION;
+        return runtime.primaryDirection(systemOutlineTextColor(Color.WHITE), fallback);
+    }
+
+    private static int[] batteryRangeStops(BatteryColors colors, PaletteBank.Palette palette) {
+        int percent = sBatteryPercent;
+        if (percent < 0 || percent > 100) return null;
+        int range = colors.rangeAt(percent);
+        if (palette != null) return palette.batteryGradients().stops(range);
+        boolean light = colors.adaptive() && ClockSecondsConfig.isLightStatusBarBackground(
+                systemOutlineTextColor(Color.WHITE));
+        return colors.gradients(light).stops(range);
+    }
+
+    private static int batteryRangeTint(BatteryColors colors, PaletteBank.Palette palette) {
+        if (colors.mode() == BatteryColors.SEGMENTED_GRADIENT
+                || palette != null && rowDirection(true, palette) >= 0) {
+            int[] pair = batteryRangeStops(colors, palette);
+            return pair == null ? 0 : lerpColor(pair[0], pair[1], 0.5f);
+        }
+        return batteryThresholdTint(colors);
     }
 
     private static android.graphics.Shader customRowShader(boolean battery, PaletteBank.Palette palette,
                                                             int direction, int left, int top, int width, int height) {
         if (direction < 0) return null;
-        int[] stops = palette == null ? STATUS_ICON_GRAD_STOPS : palette.gradientColors();
+        int[] stops;
+        if (battery && (palette != null || sBatteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT)) {
+            stops = batteryRangeStops(sBatteryColors, palette);
+        } else if (palette != null) {
+            stops = new int[]{palette.gradientEdge(false), palette.gradientEdge(true)};
+        } else {
+            stops = STATUS_ICON_GRAD_STOPS;
+        }
         if (stops == null) return null;
         if (battery) return statusIconGradientShader(stops, direction, 0, 0, width, height);
         return statusIconGradientShader(stops, direction,
@@ -9898,8 +9940,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     float t = (centerX - rowLeft) / (float) band;
                     color = lerpColor(start, end, Math.max(0f, Math.min(1f, t)));
                 }
-                if (battery && (batteryColors.mode() == BatteryColors.THRESHOLDS || batteryPalette != null)) {
-                    color = batteryThresholdTint(batteryColors);
+                if (battery && (batteryColors.mode() == BatteryColors.THRESHOLDS
+                        || batteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT || batteryPalette != null)) {
+                    color = batteryRangeTint(batteryColors, batteryPalette);
                     if (color == 0) continue;
                 } else if (iconPalette != null) {
                     color = iconPaletteColor(iconPalette, centerX);
@@ -9917,7 +9960,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 // is the designed wave-slice look and must never force-repaint, or the
                 // ticker would relayout every second.
                 boolean customGradient = rowDirection(battery, battery ? batteryPalette : iconPalette) >= 0
-                        && (!battery || batteryPalette != null || batteryColors.mode() == BatteryColors.GRADIENT);
+                        && (!battery || batteryPalette != null || batteryColors.usesGradient());
                 if (!customGradient && (drawnHue == 1 || drawnHue == 2) && drawnHue != mappedHue) {
                     hueMismatch = true;
                 }
@@ -9934,6 +9977,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         .append(loc[1]).append(',').append(v.getWidth()).append('x')
                         .append(v.getHeight()).append('#').append(color)
                         .append('~').append(drawnHue).append('/').append(mappedHue).append(';');
+                if (battery && customGradient) sig.append(batteryColors.rangeAt(sBatteryPercent)).append(';');
                 STATUS_ICON_DRAW_COLORS.put(v, color);
                 if (tintStatusIcon(v, color)) {
                     STATUS_ICON_TINTED.add(v);

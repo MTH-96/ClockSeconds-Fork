@@ -1,5 +1,6 @@
 package io.github.kelebao.colorosclockseconds;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
@@ -62,6 +63,29 @@ public class BatteryColorsTest {
         BatteryColors restored = BatteryColors.decode(colors.encode());
         assertEquals(0xFF222222, restored.colorAt(19, true));
         assertEquals(0xFFB00000, restored.lightMediumColor());
+    }
+
+    @Test
+    public void segmentedGradientKeepsSeparatePairsAcrossThresholdsAndBackgrounds() {
+        BatteryGradients dark = new BatteryGradients(0xFF110000, 0xFF330000, 0xFF441100, 0xFF663300,
+                0xFF005500, 0xFF007700);
+        BatteryGradients light = dark.withStops(1, 0xFF998800, 0xFFBBAA00);
+        BatteryColors saved = new BatteryColors(BatteryColors.SEGMENTED_GRADIENT, 18, 53,
+                0xFF110000, 0xFF331100, 0xFF005500, true, 0xFFBB0000, 0xFF998800, 0xFF009900, dark, light);
+        BatteryColors restored = BatteryColors.decode(saved.encode());
+
+        assertEquals(saved, restored);
+        assertArrayEquals(new int[]{0xFF110000, 0xFF330000}, restored.gradients(false).stops(restored.rangeAt(18)));
+        assertArrayEquals(new int[]{0xFF998800, 0xFFBBAA00}, restored.gradients(true).stops(restored.rangeAt(19)));
+        assertArrayEquals(new int[]{0xFF005500, 0xFF007700}, restored.gradients(true).stops(restored.rangeAt(54)));
+        assertEquals(0, restored.colorAt(19));
+    }
+
+    @Test
+    public void readingTheOldGradientModeKeepsFollowingTheClock() {
+        BatteryColors old = BatteryColors.decode("2,20,50,1118481,2236962,3355443");
+        assertEquals(BatteryColors.GRADIENT, old.mode());
+        assertEquals(old, BatteryColors.decode(old.encode()));
     }
 
     @Test

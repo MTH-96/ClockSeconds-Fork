@@ -36,6 +36,7 @@ import android.widget.Toast;
 import java.util.List;
 
 import io.github.kelebao.colorosclockseconds.BatteryColors;
+import io.github.kelebao.colorosclockseconds.BatteryGradients;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.OutlineStyle;
 import io.github.kelebao.colorosclockseconds.PaletteBank;
@@ -50,7 +51,8 @@ public final class StatusColorSettingsActivity extends Activity {
     private final int[] colorLabels = {R.string.settings_battery_color_low,
             R.string.settings_battery_color_medium, R.string.settings_battery_color_high};
     private final TextView[] swatches = new TextView[ClockSecondsConfig.DIGIT_COUNT];
-    private final GradientStopSwatch[] stops = new GradientStopSwatch[PaletteBank.Target.ICONS.colorCount];
+    private final GradientStopSwatch[] stops = new GradientStopSwatch[2];
+    private final TextView[] batteryBands = new TextView[BATTERY_RANGES.length];
     private LinearLayout singleSwatchRow;
     private LinearLayout gradientSwatchRow;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -60,9 +62,12 @@ public final class StatusColorSettingsActivity extends Activity {
     private ScrollView scroll;
     private boolean gradientPage;
     private int monoMode;
+    private int gradientMode;
     private boolean batteryWriting;
     private Switch batteryColor;
     private Switch batteryAdaptive;
+    private Switch batteryFollow;
+    private SeekBar batterySlider;
     private TextView sharedLabel;
     private boolean batteryPage;
     private boolean night;
@@ -71,7 +76,9 @@ public final class StatusColorSettingsActivity extends Activity {
     private int mode;
     private int range;
     private int percent;
+    private int gradientBand;
     private int[][] palettes;
+    private final BatteryGradients[] batteryGradients = new BatteryGradients[2];
     private BatteryColors original;
     private EditText lowLimit;
     private EditText mediumLimit;
@@ -79,6 +86,7 @@ public final class StatusColorSettingsActivity extends Activity {
     private LinearLayout colorTargets;
     private GradientDirectionRow directionRow;
     private LinearLayout thresholdControls;
+    private LinearLayout batteryBandsRow;
     private Switch shadeClock;
     private Switch statusIcons;
     private SettingsPreviewClock preview;
@@ -109,11 +117,13 @@ public final class StatusColorSettingsActivity extends Activity {
             original = BatteryColors.decode(Settings.Secure.getString(
                     getContentResolver(), ClockSecondsConfig.BATTERY_COLORS_KEY));
             restoreDraft(state);
-            monoMode = mode == BatteryColors.GRADIENT
+            monoMode = usesBatteryGradient()
                     ? getPreferences(MODE_PRIVATE).getInt("battery_mono", BatteryColors.NATIVE) : mode;
+            gradientMode = usesBatteryGradient() ? mode : getPreferences(MODE_PRIVATE)
+                    .getInt("battery_gradient", BatteryColors.SEGMENTED_GRADIENT);
         }
         gradientPage = state != null ? state.getBoolean("gradient_page")
-                : batteryPage ? mode == BatteryColors.GRADIENT : ClockSecondsConfig.isGradientEnabled(getContentResolver());
+                : batteryPage ? usesBatteryGradient() : ClockSecondsConfig.isGradientEnabled(getContentResolver());
 
         LinearLayout root = column();
         root.setBackgroundColor(night ? 0xFF151021 : 0xFFF3F0FA);
@@ -154,12 +164,20 @@ public final class StatusColorSettingsActivity extends Activity {
         mode = original.mode();
         adaptive = original.adaptive();
         percent = 65;
+        batteryGradients[0] = original.darkGradients();
+        batteryGradients[1] = original.lightGradients();
+        gradientBand = original.rangeAt(percent);
         if (state != null) {
             palettes[0] = state.getIntArray("dark");
             palettes[1] = state.getIntArray("light_colors");
             mode = state.getInt("mode");
             adaptive = state.getBoolean("adaptive");
             percent = state.getInt("percent");
+            gradientBand = state.getInt("battery_gradient_band", original.rangeAt(percent));
+            int[] darkStops = state.getIntArray("battery_dark_gradient");
+            int[] lightStops = state.getIntArray("battery_light_gradient");
+            if (darkStops != null) batteryGradients[0] = BatteryGradients.fromArray(darkStops);
+            if (lightStops != null) batteryGradients[1] = BatteryGradients.fromArray(lightStops);
         }
     }
 
@@ -177,6 +195,9 @@ public final class StatusColorSettingsActivity extends Activity {
             state.putInt("mode", mode);
             state.putBoolean("adaptive", adaptive);
             state.putInt("percent", percent);
+            state.putInt("battery_gradient_band", gradientBand);
+            if (batteryGradients[0] != null) state.putIntArray("battery_dark_gradient", batteryGradients[0].toArray());
+            if (batteryGradients[1] != null) state.putIntArray("battery_light_gradient", batteryGradients[1].toArray());
             state.putString("low", lowLimit.getText().toString());
             state.putString("medium", mediumLimit.getText().toString());
         }
@@ -233,15 +254,19 @@ public final class StatusColorSettingsActivity extends Activity {
         range = 0;
         modeTabs.select(gradient);
         if (batteryPage) {
-            if (gradient && mode != BatteryColors.GRADIENT) {
+            if (gradient && !usesBatteryGradient()) {
                 monoMode = mode;
                 getPreferences(MODE_PRIVATE).edit().putInt("battery_mono", monoMode).apply();
             }
-            mode = gradient ? BatteryColors.GRADIENT : monoMode;
+            mode = gradient ? gradientMode : monoMode;
             flushBattery();
         }
         onPaletteChanged();
         scroll.smoothScrollTo(0, 0);
+    }
+
+    private boolean usesBatteryGradient() {
+        return mode == BatteryColors.GRADIENT || mode == BatteryColors.SEGMENTED_GRADIENT;
     }
 
     private void addBackgroundTabs(LinearLayout card) {
@@ -290,7 +315,7 @@ public final class StatusColorSettingsActivity extends Activity {
             batteryColor.setMinHeight(dp(44));
             batteryColor.setOnClickListener(v -> {
                 colorEditor.finishEditing();
-                mode = batteryColor.isChecked() ? (gradientPage ? BatteryColors.GRADIENT : BatteryColors.THRESHOLDS)
+                mode = batteryColor.isChecked() ? (gradientPage ? gradientMode : BatteryColors.THRESHOLDS)
                         : BatteryColors.NATIVE;
                 if (!gradientPage) {
                     monoMode = mode;
@@ -300,6 +325,20 @@ public final class StatusColorSettingsActivity extends Activity {
                 onPaletteChanged();
             });
             card.addView(batteryColor);
+
+            batteryFollow = new Switch(this);
+            batteryFollow.setText(R.string.settings_battery_color_gradient);
+            styleSwitch(batteryFollow);
+            batteryFollow.setMinHeight(dp(44));
+            batteryFollow.setOnClickListener(v -> {
+                colorEditor.finishEditing();
+                gradientMode = batteryFollow.isChecked() ? BatteryColors.GRADIENT : BatteryColors.SEGMENTED_GRADIENT;
+                mode = gradientMode;
+                getPreferences(MODE_PRIVATE).edit().putInt("battery_gradient", gradientMode).apply();
+                flushBattery();
+                onPaletteChanged();
+            });
+            card.addView(batteryFollow);
 
             batteryAdaptive = new Switch(this);
             batteryAdaptive.setText(R.string.settings_battery_adaptive);
@@ -335,6 +374,7 @@ public final class StatusColorSettingsActivity extends Activity {
         previewSurface.addView(preview, new LinearLayout.LayoutParams(-1, dp(74)));
         if (batteryPage) {
             SeekBar simulate = new SeekBar(this);
+            batterySlider = simulate;
             simulate.setProgressTintList(ColorStateList.valueOf(ColorSettingsStyle.accent(night)));
             simulate.setThumbTintList(ColorStateList.valueOf(ColorSettingsStyle.accent(night)));
             simulate.setMax(100);
@@ -343,6 +383,7 @@ public final class StatusColorSettingsActivity extends Activity {
             simulate.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                     percent = value;
+                    if (fromUser) syncBatteryBand();
                     renderBatteryPreview();
                 }
                 @Override public void onStartTrackingTouch(SeekBar bar) {}
@@ -367,6 +408,7 @@ public final class StatusColorSettingsActivity extends Activity {
 
         colorTargets = column();
         card.addView(colorTargets);
+        if (batteryPage) buildBatteryBands(colorTargets);
         sharedLabel = label(getString(R.string.settings_notification_shared_palette_desc), 13);
         sharedLabel.setTextColor(ColorSettingsStyle.muted(night));
         sharedLabel.setPadding(0, dp(10), 0, 0);
@@ -436,6 +478,46 @@ public final class StatusColorSettingsActivity extends Activity {
         mediumLimit.setError(validBatteryDraft() == null
                 ? getString(R.string.settings_battery_color_invalid_limits) : null);
         scheduleBattery();
+        syncBatteryBand();
+        renderBatteryPreview();
+    }
+
+    private void syncBatteryBand() {
+        if (!usesRangeGradients()) return;
+        int band = batteryDraft().rangeAt(percent);
+        if (band == gradientBand) return;
+        colorEditor.finishEditing();
+        gradientBand = band;
+        refreshColorEditor();
+    }
+
+    private boolean usesRangeGradients() {
+        return batteryPage && gradientPage
+                && (mode == BatteryColors.SEGMENTED_GRADIENT || paletteBank.editingSlot());
+    }
+
+    private void buildBatteryBands(LinearLayout parent) {
+        batteryBandsRow = ColorSettingsStyle.segmentTrack(this, night);
+        for (int i = 0; i < batteryBands.length; i++) {
+            int band = i;
+            TextView chip = label(getString(BATTERY_RANGES[i]), 13);
+            chip.setFocusable(true);
+            chip.setOnClickListener(v -> selectBatteryBand(band));
+            batteryBandsRow.addView(chip, new LinearLayout.LayoutParams(0, dp(42), 1));
+            batteryBands[i] = chip;
+        }
+        parent.addView(batteryBandsRow);
+    }
+
+    private void selectBatteryBand(int band) {
+        if (gradientBand == band) return;
+        colorEditor.finishEditing();
+        gradientBand = band;
+        BatteryColors colors = batteryDraft();
+        int minimum = band == 0 ? 0 : band == 1 ? colors.lowThrough() + 1 : colors.mediumThrough() + 1;
+        int maximum = band == 0 ? colors.lowThrough() : band == 1 ? colors.mediumThrough() : 100;
+        if (percent < minimum || percent > maximum) batterySlider.setProgress((minimum + maximum) / 2);
+        refreshColorEditor();
         renderBatteryPreview();
     }
 
@@ -453,21 +535,21 @@ public final class StatusColorSettingsActivity extends Activity {
 
     private void refreshGradientDirection() {
         boolean alternate = paletteBank.editingSlot();
-        boolean show = gradientPage && (!batteryPage || alternate || mode == BatteryColors.GRADIENT);
+        boolean show = gradientPage && (!batteryPage || alternate || usesBatteryGradient());
         directionRow.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
         if (editsClockDirection()) {
             directionRow.select(iconGradientDirection(true), 0, ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
             return;
         }
-        int inherited = !alternate ? R.string.settings_battery_color_gradient
-                : batteryPage ? R.string.settings_battery_color_thresholds : 0;
+        int inherited = usesRangeGradients() || alternate ? 0 : R.string.settings_battery_color_gradient;
         int fallback = inherited == 0 ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL
                 : PaletteBank.INHERIT_DIRECTION;
         directionRow.select(paletteBank.direction(fallback), inherited, iconGradientDirection(true));
     }
 
     private void onPaletteChanged() {
+        paletteBank.setGradientPage(gradientPage);
         if (batteryPage) refreshBattery();
         else {
             refreshColorEditor();
@@ -477,20 +559,28 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void refreshBattery() {
-        batteryColor.setText(gradientPage ? R.string.settings_battery_color_gradient
+        batteryColor.setText(gradientPage ? R.string.settings_battery_segmented_gradient
                 : R.string.settings_battery_color_thresholds);
         batteryColor.setChecked(mode != BatteryColors.NATIVE);
+        batteryFollow.setVisibility(gradientPage && usesBatteryGradient() ? View.VISIBLE : View.GONE);
+        batteryFollow.setChecked(mode == BatteryColors.GRADIENT);
         batteryAdaptive.setChecked(adaptive);
-        batteryAdaptive.setVisibility(!gradientPage && mode == BatteryColors.THRESHOLDS ? View.VISIBLE : View.GONE);
-        thresholdControls.setVisibility(!gradientPage
-                && (mode == BatteryColors.THRESHOLDS || paletteBank.editingSlot()) ? View.VISIBLE : View.GONE);
+        batteryAdaptive.setVisibility(mode == BatteryColors.THRESHOLDS || mode == BatteryColors.SEGMENTED_GRADIENT
+                ? View.VISIBLE : View.GONE);
+        thresholdControls.setVisibility(mode == BatteryColors.THRESHOLDS || usesRangeGradients()
+                || paletteBank.editingSlot() ? View.VISIBLE : View.GONE);
         refreshColorEditor();
         renderBatteryPreview();
     }
 
     private int[] editorColors() {
         PaletteBank.Palette alternate = paletteBank.preview();
-        if (alternate != null) return alternate.toArray();
+        if (alternate != null) {
+            if (!gradientPage) return alternate.toArray();
+            return batteryPage ? alternate.batteryGradients().stops(gradientBand)
+                    : new int[]{alternate.gradientEdge(false), alternate.gradientEdge(true)};
+        }
+        if (usesRangeGradients()) return batteryDraft().gradients(adaptive && lightPreview).stops(gradientBand);
         if (editsSharedClock()) {
             int[] digits = effectiveDigits();
             int[] colors = gradientPage ? rawGradientColors(digits) : digits;
@@ -508,6 +598,12 @@ public final class StatusColorSettingsActivity extends Activity {
         boolean editable = !isFollowingClock();
         paletteBank.setEditable(editable);
         int[] colors = editorColors();
+        if (batteryPage) {
+            batteryBandsRow.setVisibility(usesRangeGradients() ? View.VISIBLE : View.GONE);
+            for (int i = 0; i < batteryBands.length; i++) {
+                ColorSettingsStyle.segment(batteryBands[i], night, i == gradientBand);
+            }
+        }
         colorTargets.setVisibility(colors == null ? View.GONE : View.VISIBLE);
         sharedLabel.setVisibility(editsSharedClock() ? View.VISIBLE : View.GONE);
         sharedLabel.setText(editable ? R.string.settings_notification_shared_palette_desc
@@ -535,7 +631,11 @@ public final class StatusColorSettingsActivity extends Activity {
 
     private void pickColor(int color) {
         if (isFollowingClock()) return;
-        if (paletteBank.editingSlot()) {
+        if (gradientPage && (paletteBank.editingSlot() || usesRangeGradients())) {
+            int[] pair = editorColors();
+            pair[range] = color;
+            applyGradientPair(pair, PaletteBank.INHERIT_DIRECTION);
+        } else if (paletteBank.editingSlot()) {
             paletteBank.editColor(range, color);
         } else if (editsSharedClock()) {
             sharedClock.setColor(gradientPage, useLightClockPalette(), range, color);
@@ -547,6 +647,23 @@ public final class StatusColorSettingsActivity extends Activity {
         if (colors != null) updateSwatches(colors);
         if (batteryPage) renderBatteryPreview();
         else refreshNotification();
+    }
+
+    private void applyGradientPair(int[] pair, int direction) {
+        PaletteBank.Palette backup = paletteBank.preview();
+        if (backup != null) {
+            int[] stops = batteryPage
+                    ? backup.batteryGradients().withStops(gradientBand, pair[0], pair[1]).toArray() : pair;
+            PaletteBank.Palette updated = backup.withGradient(stops);
+            paletteBank.setBackupColors(direction >= 0 ? updated.withDirection(direction) : updated);
+        } else {
+            int side = adaptive && lightPreview ? 1 : 0;
+            BatteryColors current = batteryDraft();
+            batteryGradients[1 - side] = current.gradients(side == 0);
+            batteryGradients[side] = current.gradients(side == 1).withStops(gradientBand, pair[0], pair[1]);
+            if (direction >= 0) applyPaletteDirection(direction);
+            scheduleBattery();
+        }
     }
 
     private void selectSwatch(int index) {
@@ -688,6 +805,11 @@ public final class StatusColorSettingsActivity extends Activity {
             int[] colors = gradientPage ? preset.grad : remapPresetColors(preset.colors, target.length, false);
             sharedClock.applyPreset(gradientPage, useLightClockPalette(), colors);
             if (gradientPage && preset.dir >= 0) applyPaletteDirection(preset.dir);
+        } else if (gradientPage) {
+            int[] pair = remapPresetColors(preset.previewColors(), 2, true);
+            applyGradientPair(pair, preset.dir);
+            paletteBank.flush();
+            if (batteryPage) flushBattery();
         } else if (paletteBank.editingSlot()) {
             int[] colors = remapPresetColors(preset.previewColors(), target.length, gradientPage);
             PaletteBank.Palette updated = paletteBank.preview().withColors(colors);
@@ -719,7 +841,7 @@ public final class StatusColorSettingsActivity extends Activity {
         int[] dark = palettes[0];
         int[] light = palettes[1];
         return new BatteryColors(mode, low, medium, dark[0], dark[1], dark[2], adaptive,
-                light[0], light[1], light[2]);
+                light[0], light[1], light[2], batteryGradients[0], batteryGradients[1]);
     }
 
     private void renderBatteryPreview() {
@@ -727,9 +849,12 @@ public final class StatusColorSettingsActivity extends Activity {
         int color = systemText;
         preview.clearGradient();
         PaletteBank.Palette bank = paletteBank == null ? null : paletteBank.preview();
-        if (bank != null && bank.directionOr(PaletteBank.INHERIT_DIRECTION) >= 0) {
-            preview.setGradientDirection(bank.directionOr(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL));
-            preview.setGradientColors(bank.gradientColors());
+        if (usesRangeGradients() && lowLimit != null && mediumLimit != null) {
+            BatteryColors colors = batteryDraft();
+            BatteryGradients gradients = bank != null ? bank.batteryGradients()
+                    : colors.gradients(adaptive && lightPreview);
+            preview.setGradientDirection(paletteBank.direction(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL));
+            preview.setGradientColors(gradients.stops(colors.rangeAt(percent)));
         } else if ((mode == BatteryColors.THRESHOLDS || bank != null) && lowLimit != null && mediumLimit != null) {
             BatteryColors colors;
             try {
@@ -843,8 +968,13 @@ public final class StatusColorSettingsActivity extends Activity {
         }
         PaletteBank.Palette icons = paletteBank.preview();
         if (icons != null) {
-            iconsPreview.setGradientDirection(icons.directionOr(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL));
-            iconsPreview.setGradientColors(icons.toArray());
+            if (gradient) {
+                iconsPreview.setGradientDirection(icons.directionOr(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL));
+                iconsPreview.setGradientColors(new int[]{icons.gradientEdge(false), icons.gradientEdge(true)});
+            } else {
+                iconsPreview.setGradientDirection(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
+                iconsPreview.setGradientColors(icons.toArray());
+            }
         } else if (statusIcons.isChecked()) {
             iconsPreview.setGradientDirection(paletteBank.direction(iconGradientDirection(gradient)));
             iconsPreview.setGradientColors(iconGradientColors(digits, systemText, gradient));

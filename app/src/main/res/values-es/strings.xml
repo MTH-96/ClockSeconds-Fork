@@ -271,6 +271,7 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_battery_color_native">System colors</string>
     <string name="settings_battery_color_thresholds">Custom colors by battery level</string>
     <string name="settings_battery_color_gradient">Follow status bar gradient</string>
+    <string name="settings_battery_segmented_gradient">Degradado de batería</string>
     <string name="settings_battery_color_low_limit">Low range upper limit (%)</string>
     <string name="settings_battery_color_medium_limit">Medium range upper limit (%)</string>
     <string name="settings_battery_color_low">Low battery color</string>

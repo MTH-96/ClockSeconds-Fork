@@ -88,6 +88,16 @@ public final class PaletteBank {
             return new Palette(values, gradient, direction);
         }
 
+        public BatteryGradients batteryGradients() {
+            return gradient != null && gradient.length == BatteryGradients.STOP_COUNT
+                    ? BatteryGradients.fromArray(gradient)
+                    : BatteryGradients.fromSolid(colors[0], colors[1], colors[2]);
+        }
+
+        public boolean hasGradientStops() {
+            return gradient != null;
+        }
+
         public int size() {
             return colors.length;
         }
@@ -223,8 +233,11 @@ public final class PaletteBank {
         return best;
     }
 
-    private static float score(Palette palette, int background, boolean gradient) {
-        return PaletteMix.minimumContrast(gradient ? new Palette(palette.stops()) : palette, background);
+    private float score(Palette palette, int background, boolean gradient) {
+        if (!gradient) return PaletteMix.minimumContrast(palette, background);
+        int[] stops = target == Target.BATTERY && palette.size() == Target.BATTERY.colorCount
+                ? palette.batteryGradients().toArray() : palette.stops();
+        return PaletteMix.minimumContrast(new Palette(stops), background);
     }
 
     public String encode() {
@@ -268,11 +281,16 @@ public final class PaletteBank {
                     String[] style = parts[1 + side * SLOT_COUNT + index].split("@", -1);
                     if (style.length > 2) return defaults(target);
                     String[] raw = style[0].split("/", -1);
-                    if (raw.length > (target == Target.CLOCK ? 2 : 1)) return defaults(target);
+                    if (raw.length > 2) return defaults(target);
                     int[] colors = parseColors(raw[0]);
                     if (colors.length != target.colorCount) return defaults(target);
                     Palette palette = new Palette(colors);
-                    if (raw.length == 2) palette = palette.withGradient(parseColors(raw[1]));
+                    if (raw.length == 2) {
+                        int[] stops = parseColors(raw[1]);
+                        if (target == Target.BATTERY && stops.length != BatteryGradients.STOP_COUNT
+                                || target == Target.ICONS && stops.length != 2) return defaults(target);
+                        palette = palette.withGradient(stops);
+                    }
                     if (style.length == 2) palette = palette.withDirection(Integer.parseInt(style[1]));
                     groups[side][index] = palette;
                 }

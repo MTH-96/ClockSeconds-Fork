@@ -21,6 +21,7 @@ import android.view.Gravity;
 import java.util.Random;
 
 import io.github.kelebao.colorosclockseconds.BatteryColors;
+import io.github.kelebao.colorosclockseconds.BatteryGradients;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.ColonLiftSpan;
 import io.github.kelebao.colorosclockseconds.PaletteBank;
@@ -49,6 +50,7 @@ final class PaletteBankControls {
     private final PaletteBankSettings settings;
     private boolean light;
     private boolean editable = true;
+    private boolean gradientPage;
 
     PaletteBankControls(Activity activity, LinearLayout card, boolean night, boolean light,
                         PaletteBank.Target target, boolean gradientClock, Bundle state,
@@ -58,6 +60,7 @@ final class PaletteBankControls {
         this.light = light;
         this.target = target;
         this.gradientClock = gradientClock;
+        this.gradientPage = gradientClock;
         this.finishEditing = finishEditing;
         this.onChange = onChange;
         settings = PaletteBankSettings.open(activity, target);
@@ -152,6 +155,10 @@ final class PaletteBankControls {
         refresh();
     }
 
+    void setGradientPage(boolean gradientPage) {
+        this.gradientPage = gradientPage;
+    }
+
     void flush() {
         settings.flush();
     }
@@ -210,9 +217,14 @@ final class PaletteBankControls {
     }
 
     private PaletteBank.Palette mixColors(PaletteBank.Palette current, PaletteBank.Palette mix) {
-        if (target != PaletteBank.Target.CLOCK) return current.withColors(mix.toArray());
-        return gradientClock ? current.withGradient(mix.gradientEdge(false), mix.gradientEdge(true))
-                : current.withGradient(current.gradientColors()).withColors(mix.toArray());
+        if (gradientPage) {
+            return target == PaletteBank.Target.BATTERY
+                    ? current.withGradient(BatteryGradients.fromSolid(mix.at(0), mix.at(1), mix.at(2)).toArray())
+                    : current.withGradient(mix.gradientEdge(false), mix.gradientEdge(true));
+        }
+        return target == PaletteBank.Target.CLOCK
+                ? current.withGradient(current.gradientColors()).withColors(mix.toArray())
+                : current.withColors(mix.toArray());
     }
 
     private void useMix(PaletteBank.Palette mix) {
@@ -232,8 +244,7 @@ final class PaletteBankControls {
         int direction = current.directionOr(target == PaletteBank.Target.CLOCK
                 ? ClockSecondsConfig.getGradientDirection(activity.getContentResolver())
                 : ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
-        boolean batteryGradient = target == PaletteBank.Target.BATTERY
-                && current.directionOr(PaletteBank.INHERIT_DIRECTION) >= 0;
+        boolean batteryGradient = target == PaletteBank.Target.BATTERY && gradientPage;
         int[] batteryLevels = target == PaletteBank.Target.BATTERY && !batteryGradient
                 ? batteryPreviewLevels() : null;
 
@@ -311,16 +322,23 @@ final class PaletteBankControls {
             preview.setText(sample);
         } else {
             preview.setGradientDirection(direction);
-            preview.setGradientColors(palette.gradientColors());
+            preview.setGradientColors(batteryGradient ? palette.batteryGradients().stops(batterySettings().rangeAt(65))
+                    : target == PaletteBank.Target.ICONS && gradientPage
+                    ? new int[]{palette.gradientEdge(false), palette.gradientEdge(true)}
+                    : palette.gradientColors());
             preview.setText(batteryGradient ? "65%" : target == PaletteBank.Target.ICONS ? "▂▃▅▇   ◉" : "12:34:56");
         }
         return preview;
     }
 
     private int[] batteryPreviewLevels() {
-        BatteryColors colors = BatteryColors.decode(Settings.Secure.getString(activity.getContentResolver(),
-                ClockSecondsConfig.BATTERY_COLORS_KEY));
+        BatteryColors colors = batterySettings();
         return new int[]{colors.lowThrough(), colors.mediumThrough(), (colors.mediumThrough() + 101) / 2};
+    }
+
+    private BatteryColors batterySettings() {
+        return BatteryColors.decode(Settings.Secure.getString(activity.getContentResolver(),
+                ClockSecondsConfig.BATTERY_COLORS_KEY));
     }
 
     private void refresh() {

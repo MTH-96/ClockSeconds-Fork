@@ -272,6 +272,7 @@
     <string name="settings_battery_color_native">系统原色</string>
     <string name="settings_battery_color_thresholds">按电量阈值自定义配色</string>
     <string name="settings_battery_color_gradient">跟随状态栏渐变</string>
+    <string name="settings_battery_segmented_gradient">电量渐层</string>
     <string name="settings_battery_color_low_limit">低电量上限（%）</string>
     <string name="settings_battery_color_medium_limit">中电量上限（%）</string>
     <string name="settings_battery_color_low">低电量颜色</string>
