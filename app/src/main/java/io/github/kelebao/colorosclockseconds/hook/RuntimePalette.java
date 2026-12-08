@@ -7,7 +7,7 @@ import java.util.Objects;
 
 /** In-memory selections and an optional contrast result from a SystemUI color callback. */
 final class RuntimePalette {
-    private record Scene(PaletteBank source, int systemColor, Integer background, boolean gradient, PaletteBank.Palette palette) {}
+    private record Scene(PaletteBank source, int systemColor, Integer background, boolean gradient, PaletteBank.Palette primary, PaletteBank.Palette palette) {}
 
     private record Selection(PaletteBank source, int systemColor, PaletteBank.Palette palette) {}
 
@@ -51,25 +51,30 @@ final class RuntimePalette {
         return result;
     }
 
-    boolean resolve(int systemColor, Integer background) {
-        return resolve(systemColor, background, false);
+    boolean autoContrast(int systemColor) {
+        return bank.autoContrast(ClockSecondsConfig.isLightStatusBarBackground(systemColor));
     }
 
-    boolean resolve(int systemColor, Integer background, boolean gradient) {
+    int primaryDirection(int systemColor, int fallback) {
+        return bank.primaryDirection(ClockSecondsConfig.isLightStatusBarBackground(systemColor), fallback);
+    }
+
+    boolean resolve(int systemColor, Integer background, PaletteBank.Palette primary, boolean gradient) {
         PaletteBank current = bank;
-        if (!current.hasActivePalette()) return false;
+        if (!current.hasAutoContrast()) return false;
         Scene previous = scene;
         if (previous != null && previous.source() == current && previous.systemColor() == systemColor
-                && previous.gradient() == gradient && Objects.equals(previous.background(), background)) {
+                && previous.gradient() == gradient && Objects.equals(previous.background(), background)
+                && Objects.equals(previous.primary(), primary)) {
             return false;
         }
         boolean light = ClockSecondsConfig.isLightStatusBarBackground(systemColor);
         PaletteBank.Palette selected = current.active(light);
-        PaletteBank.Palette resolved = background == null || selected == null
-                ? selected : current.forBackground(light, background, gradient);
+        PaletteBank.Palette override = background == null ? null : current.contrastOverride(light, background, primary, gradient);
+        PaletteBank.Palette resolved = override == null ? selected : override;
         PaletteBank.Palette before = previous != null && previous.source() == current
                 ? previous.palette() : selected;
-        scene = new Scene(current, systemColor, background, gradient, resolved);
+        scene = new Scene(current, systemColor, background, gradient, primary, resolved);
         return !Objects.equals(before, resolved);
     }
 

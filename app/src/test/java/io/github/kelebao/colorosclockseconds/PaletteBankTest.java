@@ -46,39 +46,44 @@ public class PaletteBankTest {
     }
 
     @Test
-    public void checksTheColorsActuallyUsedByTheClockMode() {
-        PaletteBank.Target target = PaletteBank.Target.CLOCK;
-        PaletteBank.Palette digits = new PaletteBank.Palette(
-                0xFF171717, 0xFF171717, 0xFF171717, 0xFF171717, 0xFF171717, 0xFF171717);
-        PaletteBank bank = PaletteBank.defaults(target)
-                .withSlot(true, 0, digits.withGradient(0xFFFFFFFF, 0xFFFFEEEE))
-                .withSlot(true, 1, digits.withGradient(0xFF203040, 0xFF303030))
-                .withSelection(true, 0);
-        assertEquals(bank.slot(true, 0), bank.forBackground(true, 0xFFFFFFFF, false));
-        assertEquals(bank.slot(true, 1), bank.forBackground(true, 0xFFFFFFFF, true));
-        assertEquals(bank.slot(true, 0), PaletteBank.decode(target, bank.encode()).active(true));
-    }
-
-    @Test
-    public void selectsNextReadableBackupAndKeepsTheStoredPreference() {
-        PaletteBank bank = PaletteBank.defaults(PaletteBank.Target.ICONS)
-                .withSlot(true, 2, new PaletteBank.Palette(0xFFFFFFFF, 0xFFFFFFEE, 0xFFFFEEEE))
-                .withSlot(true, 0, new PaletteBank.Palette(0xFF181818, 0xFF272727, 0xFF363636))
-                .withSelection(true, 2);
-        assertEquals(bank.slot(true, 0), bank.forBackground(true, 0xFFFFFFFF));
-        assertEquals(2, bank.selected(true));
-    }
-
-    @Test
-    public void adjustsPreferredColorsIfAllBackupsClash() {
-        PaletteBank.Target target = PaletteBank.Target.BATTERY;
-        PaletteBank.Palette clashing = new PaletteBank.Palette(0xFFF3FFFF, 0xFFFFFFEE, 0xFFFFEEEE);
-        PaletteBank bank = PaletteBank.defaults(target).withSelection(true, 0);
-        for (int slot = 0; slot < PaletteBank.SLOT_COUNT; slot++) {
-            bank = bank.withSlot(true, slot, clashing);
+    public void directionsAndAutoFlagsRoundTripByTargetAndBackground() {
+        for (PaletteBank.Target target : PaletteBank.Target.values()) {
+            PaletteBank original = PaletteBank.defaults(target);
+            PaletteBank.Palette selected = original.slot(true, 1).withDirection(16);
+            PaletteBank saved = original.withPrimaryDirection(true, 21).withPrimaryDirection(false, 11)
+                    .withSlot(true, 1, selected).withSelection(true, 1).withAutoContrast(false, true);
+            PaletteBank loaded = PaletteBank.decode(target, saved.encode());
+            assertEquals(selected, loaded.active(true));
+            assertEquals(21, loaded.primaryDirection(true, 0));
+            assertEquals(11, loaded.primaryDirection(false, 0));
+            assertTrue(loaded.autoContrast(false));
+            assertNull(loaded.active(false));
         }
-        assertTrue(PaletteMix.fits(bank.forBackground(true, 0xFFFFFFFF), 0xFFFFFFFF, 4.5f));
-        assertEquals(clashing, bank.active(true));
+    }
+
+    @Test
+    public void comparesAllBackupsAndCarriesTheWinningGradientDirection() {
+        PaletteBank.Target target = PaletteBank.Target.CLOCK;
+        PaletteBank.Palette primary = new PaletteBank.Palette(0xFF171717, 0xFF171717)
+                .withGradient(0xFFFFFFFF, 0xFFFFEEEE);
+        PaletteBank.Palette digits = PaletteBank.defaults(target).slot(true, 0);
+        PaletteBank bank = PaletteBank.defaults(target).withAutoContrast(true, true)
+                .withSlot(true, 0, digits.withGradient(0xFF444444, 0xFF444444).withDirection(11))
+                .withSlot(true, 1, digits.withGradient(0xFF000000, 0xFF000000).withDirection(21))
+                .withSlot(true, 2, digits.withGradient(0xFF222222, 0xFF222222).withDirection(16));
+        assertNull(bank.contrastOverride(true, 0xFFFFFFFF, primary, false));
+        assertEquals(bank.slot(true, 1), bank.contrastOverride(true, 0xFFFFFFFF, primary, true));
+        assertNull(bank.contrastOverride(false, 0xFFFFFFFF, primary, true));
+        assertNull(bank.withSelection(true, 2).contrastOverride(true, 0xFFFFFFFF, primary, true));
+        assertEquals(PaletteBank.ORIGINAL, bank.selected(true));
+    }
+
+    @Test
+    public void explicitWhiteGradientStopIsDistinctFromAuto() {
+        int white = ClockSecondsConfig.encodeGradientColor(0xFFFFFFFF);
+        assertTrue(white != ClockSecondsConfig.GRADIENT_COLOR_AUTO);
+        assertEquals(0xFFFFFFFF, ClockSecondsConfig.decodeGradientColor(white));
+        assertEquals(0xFF000000, ClockSecondsConfig.encodeGradientColor(0xFF000000));
     }
 
     @Test

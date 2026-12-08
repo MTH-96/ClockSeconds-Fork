@@ -8,6 +8,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Switch;
+import android.view.Gravity;
 import android.widget.Toast;
 
 import java.util.Objects;
@@ -34,6 +36,7 @@ final class PaletteBankControls {
     private final TextView[] slots = new TextView[1 + PaletteBank.SLOT_COUNT];
     private final LinearLayout editActions;
     private final LinearLayout commitActions;
+    private final Switch autoContrast;
     private final Button save;
     private final Button apply;
     private final Random random = new Random();
@@ -79,6 +82,42 @@ final class PaletteBankControls {
             slots[i] = chip;
         }
 
+        LinearLayout autoRow = new LinearLayout(activity);
+        autoRow.setGravity(Gravity.CENTER_VERTICAL);
+        autoContrast = new Switch(activity);
+        autoContrast.setText(R.string.settings_palette_auto_contrast);
+        autoContrast.setTextColor(ColorSettingsStyle.text(night));
+        autoContrast.setTextSize(13);
+        autoContrast.setMinHeight(dp(44));
+        autoContrast.setOnClickListener(v -> {
+            finishEditing.run();
+            boolean enable = autoContrast.isChecked();
+            boolean group = this.light;
+            persist(bank.withAutoContrast(group, enable), () -> {
+                if (enable) editing[side(group)] = PaletteBank.ORIGINAL;
+                onChange.run();
+            });
+        });
+        autoRow.addView(autoContrast, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView help = new TextView(activity);
+        help.setText("?");
+        help.setTextSize(13);
+        help.setGravity(Gravity.CENTER);
+        help.setTextColor(ColorSettingsStyle.accent(night));
+        var helpBg = ColorSettingsStyle.round(activity, night ? 0xFF3A2F5C : 0xFFF0ECFF, 999);
+        helpBg.setStroke(dp(1), ColorSettingsStyle.accent(night));
+        help.setBackground(helpBg);
+        help.setFocusable(true);
+        help.setContentDescription(activity.getString(R.string.settings_palette_auto_contrast));
+        help.setOnClickListener(v -> new AlertDialog.Builder(activity)
+                .setTitle(R.string.settings_palette_auto_contrast)
+                .setMessage(R.string.settings_palette_auto_help)
+                .setPositiveButton(android.R.string.ok, null).show());
+        LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(dp(28), dp(28));
+        helpParams.setMarginStart(dp(12));
+        autoRow.addView(help, helpParams);
+        addRow(card, autoRow);
+
         editActions = new LinearLayout(activity);
         action(editActions, R.string.settings_palette_builtins, false, this::presets);
         action(editActions, R.string.settings_palette_random, false,
@@ -88,6 +127,21 @@ final class PaletteBankControls {
         save = action(commitActions, R.string.settings_palette_save_slot, false, () -> commit(false));
         apply = action(commitActions, R.string.settings_palette_use, true, () -> commit(true));
         refresh();
+    }
+
+    int direction(int fallback) {
+        PaletteBank.Palette palette = preview();
+        return palette == null ? bank.primaryDirection(light, fallback) : palette.directionOr(fallback);
+    }
+
+    void setDirection(int direction) {
+        if (saving) return;
+        if (editingSlot()) {
+            setDraft(preview().withDirection(direction));
+            onChange.run();
+        } else {
+            persist(bank.withPrimaryDirection(light, direction), onChange);
+        }
     }
 
     void addActions(LinearLayout card) {
@@ -132,9 +186,8 @@ final class PaletteBankControls {
         } else {
             int[] colors = palette.toArray();
             colors[index] = color;
-            PaletteBank.Palette changed = new PaletteBank.Palette(colors);
-            if (target == PaletteBank.Target.CLOCK) changed = changed.withGradient(palette.gradientColors());
-            setDraft(changed);
+            if (target == PaletteBank.Target.CLOCK) palette = palette.withGradient(palette.gradientColors());
+            setDraft(palette.withColors(colors));
         }
     }
 
@@ -178,11 +231,13 @@ final class PaletteBankControls {
 
     private void useMix(PaletteBank.Palette mix) {
         finishEditing.run();
+        PaletteBank.Palette current = preview();
         if (target == PaletteBank.Target.CLOCK) {
-            PaletteBank.Palette current = preview();
             mix = gradientClock
                     ? current.withGradient(mix.gradientEdge(false), mix.gradientEdge(true))
-                    : mix.withGradient(current.gradientColors());
+                    : current.withGradient(current.gradientColors()).withColors(mix.toArray());
+        } else {
+            mix = current.withColors(mix.toArray());
         }
         setDraft(mix);
         onChange.run();
@@ -204,7 +259,15 @@ final class PaletteBankControls {
         PaletteBank.Palette draft = slot == PaletteBank.ORIGINAL ? null : drafts[side(group)][slot];
         PaletteBank updated = draft == null ? bank : bank.withSlot(group, slot, draft);
         PaletteBank next = activate ? updated.withSelection(group, slot) : updated;
-        if (next == bank) return;
+        persist(next, () -> {
+            if (draft != null && Objects.equals(draft, drafts[side(group)][slot])) {
+                drafts[side(group)][slot] = null;
+            }
+        });
+    }
+
+    private void persist(PaletteBank next, Runnable onSaved) {
+        if (saving || next.encode().equals(bank.encode())) return;
         saving = true;
         refresh();
         String value = next.encode();
@@ -214,9 +277,7 @@ final class PaletteBankControls {
                     saving = false;
                     if (ok) {
                         bank = next;
-                        if (draft != null && Objects.equals(draft, drafts[side(group)][slot])) {
-                            drafts[side(group)][slot] = null;
-                        }
+                        onSaved.run();
                     } else {
                         Toast.makeText(activity, R.string.settings_write_failed, Toast.LENGTH_LONG).show();
                     }
@@ -227,6 +288,8 @@ final class PaletteBankControls {
     private void refresh() {
         int selected = selection();
         int applied = bank.selected(light);
+        autoContrast.setChecked(bank.autoContrast(light));
+        autoContrast.setEnabled(!saving);
         for (int i = 0; i < slots.length; i++) {
             int slot = i - 1;
             String label = slot == PaletteBank.ORIGINAL ? activity.getString(R.string.settings_palette_original)

@@ -108,9 +108,16 @@ final class PaletteColorEditor extends LinearLayout {
         String raw = input.getText().toString().trim();
         if (!allowShort && raw.length() - (raw.startsWith("#") ? 1 : 0) != 6) return;
         Integer next = parseHexColor(raw);
-        if (next == null || next == color) return;
-        syncSliders(next);
-        updateColor(next);
+        if (next == null) return;
+        if (!allowShort) {
+            syncing = true;
+            addHexPrefix(input.getText());
+            syncing = false;
+        }
+        if (next != color) {
+            syncSliders(next);
+            updateColor(next);
+        }
     }
 
     private void updateColor(int value) {
@@ -163,6 +170,10 @@ final class PaletteColorEditor extends LinearLayout {
                 ColorSettingsStyle.dp(context, 96), ViewGroup.LayoutParams.WRAP_CONTENT));
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         return input;
+    }
+
+    static void addHexPrefix(Editable value) {
+        if (value.length() == 6 && value.charAt(0) != '#') value.insert(0, "#");
     }
 
     /** 解析 #RGB / RGB / #RRGGBB / RRGGBB；不完整或非法返回 null（静默跳过应用）。 */
@@ -251,8 +262,8 @@ final class PaletteColorEditor extends LinearLayout {
             for (int i = 0; i <= 12; i++) {
                 float t = i / 12f;
                 if (kind == 0) colors[i] = Color.HSVToColor(new float[]{t * 360f, 0.85f, 1f});
-                else if (kind == 1) colors[i] = Color.HSVToColor(new float[]{hue, t, Math.max(0.45f, val)});
-                else colors[i] = Color.HSVToColor(new float[]{hue, sat, 0.12f + 0.88f * t});
+                else if (kind == 1) colors[i] = Color.HSVToColor(new float[]{hue, t, val});
+                else colors[i] = Color.HSVToColor(new float[]{hue, sat, t});
             }
             bar.setShader(new LinearGradient(0, 0, w, 0, colors, null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(rf, bh / 2f, bh / 2f, bar);
@@ -263,8 +274,8 @@ final class PaletteColorEditor extends LinearLayout {
                 float r = dp(11);
                 int kc;
                 if (kind == 0) kc = Color.HSVToColor(new float[]{t * 360f, 0.85f, 1f});
-                else if (kind == 1) kc = Color.HSVToColor(new float[]{hue, t, Math.max(0.45f, val)});
-                else kc = Color.HSVToColor(new float[]{hue, sat, 0.12f + 0.88f * t});
+                else if (kind == 1) kc = Color.HSVToColor(new float[]{hue, t, val});
+                else kc = Color.HSVToColor(new float[]{hue, sat, t});
                 knobP.setColor(kc);
                 canvas.drawCircle(kx, cy, r, knobP);
                 canvas.drawCircle(kx, cy, r, ring);

@@ -791,8 +791,7 @@ public class AdvancedSettingsActivity extends Activity {
             boolean colorsEnabled = bank != null || ClockSecondsConfig.isHourColorEnabled(getContentResolver());
             boolean gradient = bank == null ? ClockSecondsConfig.isGradientEnabled(getContentResolver()) : mGradPage;
             if (gradient && colorsEnabled) {
-                mPreviewClock.setGradientDirection(
-                        ClockSecondsConfig.getGradientDirection(getContentResolver()));
+                mPreviewClock.setGradientDirection(editorDirection());
                 mPreviewClock.setGradientColors(bank == null ? previewStops() : bank.gradientColors());
                 return t;
             }
@@ -1225,7 +1224,7 @@ public class AdvancedSettingsActivity extends Activity {
                 getString(R.string.settings_gradient_dir_mercury)
         };
         countBadge.setText(dirOrder.length + "");   // U-20261118①③④⑤⑥：2 基础 + 2 特效 + 7 新形式 = 11
-        final int currentDir = ClockSecondsConfig.getGradientDirection(getContentResolver());
+        final int currentDir = editorDirection();
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         for (int idx = 0; idx < dirOrder.length; idx++) {
@@ -1360,6 +1359,7 @@ public class AdvancedSettingsActivity extends Activity {
     private void refreshPaletteEditor() {
         syncSlidersToColor();
         styleTargets();
+        refreshDirPills(editorDirection());
         refreshPreview();
     }
 
@@ -1371,7 +1371,8 @@ public class AdvancedSettingsActivity extends Activity {
     /** 把取色结果写入当前编辑目标。 */
     private void writeCurrentTarget(int color) {
         if (mGradPage) {
-            writeGradientColor(mGradTarget, color);
+            writeGradientColor(mGradTarget, editingPalette() == null
+                    ? ClockSecondsConfig.encodeGradientColor(color) : color);
         } else {
             writeDigitColor(mSlotTarget, color);
         }
@@ -1428,8 +1429,7 @@ public class AdvancedSettingsActivity extends Activity {
             return;
         }
         mHexSyncing = true;
-        mHexInput.setText(editingPalette() == null && (color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW
-                || color == ClockSecondsConfig.GRADIENT_COLOR_AUTO)
+        mHexInput.setText(editingPalette() == null && (mGradPage ? color == ClockSecondsConfig.GRADIENT_COLOR_AUTO : color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW)
                 ? "" : PaletteColorEditor.hexRgb(color));
         mHexSyncing = false;
     }
@@ -1510,7 +1510,7 @@ public class AdvancedSettingsActivity extends Activity {
             }
             final boolean selected = (i == mGradTarget);
             // 照搬首页：色点=实心圆 + （选中时）同色呼吸涟漪；不另加 accent 描边环。
-            BreathSwatchDrawable bg = new BreathSwatchDrawable(color, selected, accent(), 0f,
+            BreathSwatchDrawable bg = new BreathSwatchDrawable(ClockSecondsConfig.decodeGradientColor(color), selected, accent(), 0f,
                     GRAD_SOLID_RATIO);
             wrap.setBackground(bg);
             if (selected) {
@@ -1812,8 +1812,9 @@ public class AdvancedSettingsActivity extends Activity {
         int dir = -1;
         if (mGradPage) {
             grad = palette == null ? displayedGradientStops()
-                    : new int[]{palette.gradientEdge(false), palette.gradientEdge(true)};
-            dir = ClockSecondsConfig.getGradientDirection(getContentResolver());
+                    : new int[]{ClockSecondsConfig.encodeGradientColor(palette.gradientEdge(false)),
+                            ClockSecondsConfig.encodeGradientColor(palette.gradientEdge(true))};
+            dir = editorDirection();
         }
         List<Preset>[] all = loadAllPresets();
         List<Preset> group = light ? all[1] : all[0];
@@ -2144,7 +2145,9 @@ public class AdvancedSettingsActivity extends Activity {
             int start = grad[0] == ClockSecondsConfig.GRADIENT_COLOR_AUTO ? palette.at(0) : grad[0];
             int end = grad[grad.length - 1] == ClockSecondsConfig.GRADIENT_COLOR_AUTO
                     ? palette.at(palette.size() - 1) : grad[grad.length - 1];
-            mPaletteBank.setDraft(palette.withGradient(start, end));
+            PaletteBank.Palette draft = palette.withGradient(start, end);
+            mPaletteBank.setDraft(dir >= 0 && dir < ClockSecondsConfig.GRADIENT_DIRECTION_COUNT
+                    ? draft.withDirection(dir) : draft);
             refreshPaletteEditor();
             return;
         }
@@ -2172,7 +2175,7 @@ public class AdvancedSettingsActivity extends Activity {
             for (int i = 0; i < Math.min(values.length, colors.length); i++) {
                 if (colors[i] != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) values[i] = colors[i];
             }
-            mPaletteBank.setDraft(new PaletteBank.Palette(values).withGradient(palette.gradientColors()));
+            mPaletteBank.setDraft(palette.withGradient(palette.gradientColors()).withColors(values));
             refreshPaletteEditor();
             return;
         }
@@ -2243,7 +2246,7 @@ public class AdvancedSettingsActivity extends Activity {
         if (requestCode != PICK_PRESET || resultCode != RESULT_OK || data == null || editingPalette() == null) return;
         int[] colors = data.getIntArrayExtra("preset_colors");
         int[] gradient = data.getIntArrayExtra("preset_gradient");
-        if (mGradPage && gradient != null && gradient.length >= 2) applyGradPreset(gradient, -1);
+        if (mGradPage && gradient != null && gradient.length >= 2) applyGradPreset(gradient, data.getIntExtra("preset_direction", -1));
         else if (!mGradPage && colors != null) applyPreset(colors);
     }
 
@@ -2372,7 +2375,7 @@ public class AdvancedSettingsActivity extends Activity {
             }
             if (getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false)) {
                 setResult(RESULT_OK, new Intent().putExtra("preset_colors", p.colors)
-                        .putExtra("preset_gradient", p.grad));
+                        .putExtra("preset_gradient", p.grad).putExtra("preset_direction", p.dir));
                 finish();
                 return;
             }
@@ -2399,7 +2402,7 @@ public class AdvancedSettingsActivity extends Activity {
     private boolean isPresetActive(Preset p, boolean light) {
         if (p.grad != null) {
             if (p.dir >= 0
-                    && ClockSecondsConfig.getGradientDirection(getContentResolver()) != p.dir) {
+                    && editorDirection() != p.dir) {
                 return false;
             }
             for (int i = 0; i < p.grad.length; i++) {
@@ -2580,17 +2583,26 @@ public class AdvancedSettingsActivity extends Activity {
         }
     }
 
+    private int editorDirection() {
+        int fallback = ClockSecondsConfig.getGradientDirection(getContentResolver());
+        return mPaletteBank == null ? PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
+                .primaryDirection(mLightMode, fallback) : mPaletteBank.direction(fallback);
+    }
+
     private void applyGradientDirection(int dir) {
-        Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_GRADIENT_DIRECTION)
-                .putExtra(ClockSecondsConfig.EXTRA_DIRECTION, dir);
-        applyConfig(ClockSecondsConfig.GRADIENT_DIRECTION_KEY, dir, intent, ok -> {
-            if (ok) {
-                refreshDirPills(dir);
-            } else {
-                toastWriteFailed();
-            }
-        });
-        refreshPreview();
+        if (mPaletteBank != null) {
+            mPaletteBank.setDirection(dir);
+            return;
+        }
+        PaletteBank bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
+                .withPrimaryDirection(mLightMode, dir);
+        String value = bank.encode();
+        SecureSettingWriter.write(this, PaletteBank.Target.CLOCK.key, value, new Intent(PaletteBank.ACTION_SET)
+                .putExtra(PaletteBank.EXTRA_TARGET, PaletteBank.Target.CLOCK.key)
+                .putExtra(ClockSecondsConfig.EXTRA_COLORS, value), ok -> {
+                    if (ok) refreshDirPills(dir);
+                    else toastWriteFailed();
+                });
     }
 
     // ==================================================================
@@ -2813,10 +2825,17 @@ public class AdvancedSettingsActivity extends Activity {
                 if (parsed == null) {
                     return;   // 非法：静默忽略，不打断输入
                 }
+                mHexSyncing = true;
+                PaletteColorEditor.addHexPrefix(s);
+                mHexSyncing = false;
                 applyTargetColor(currentTargetIndex(), parsed);
             }
         });
         // U-20261118 (5): caret only while really editing; leaving the box clears it.
+        input.setOnEditorActionListener((v, action, event) -> {
+            endHexEditing();
+            return true;
+        });
         input.setCursorVisible(false);
         input.setOnFocusChangeListener((v, hasFocus) -> {
             input.setCursorVisible(hasFocus);
@@ -2838,8 +2857,7 @@ public class AdvancedSettingsActivity extends Activity {
         }
         mHexSyncing = true;
         final int raw = currentRawTargetColor();
-        mHexInput.setText(editingPalette() == null && (raw == ClockSecondsConfig.DIGIT_COLOR_FOLLOW
-                || raw == ClockSecondsConfig.GRADIENT_COLOR_AUTO)
+        mHexInput.setText(editingPalette() == null && (mGradPage ? raw == ClockSecondsConfig.GRADIENT_COLOR_AUTO : raw == ClockSecondsConfig.DIGIT_COLOR_FOLLOW)
                 ? "" : PaletteColorEditor.hexRgb(effectiveColor(currentTargetIndex())));
         mHexSyncing = false;
     }
@@ -2879,7 +2897,8 @@ public class AdvancedSettingsActivity extends Activity {
     /** 把颜色写入指定目标并同步滑杆/编辑行/16 进制框/预览。 */
     private void applyTargetColor(int target, int color) {
         if (target >= ClockSecondsConfig.DIGIT_COUNT) {
-            writeGradientColor(target - ClockSecondsConfig.DIGIT_COUNT, color);
+            writeGradientColor(target - ClockSecondsConfig.DIGIT_COUNT, editingPalette() == null
+                    ? ClockSecondsConfig.encodeGradientColor(color) : color);
         } else {
             writeDigitColor(target, color);
         }
@@ -3000,6 +3019,7 @@ public class AdvancedSettingsActivity extends Activity {
                     return;
                 }
                 syncing[0] = true;
+                PaletteColorEditor.addHexPrefix(s);
                 panel.setColor(parsed);
                 hueBar.setColor(parsed);
                 hex.setText(PaletteColorEditor.hexRgb(parsed));

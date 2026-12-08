@@ -9,6 +9,7 @@ import java.util.Arrays;
 public final class PaletteBank {
     public static final int SLOT_COUNT = 3;
     public static final int ORIGINAL = -1;
+    public static final int INHERIT_DIRECTION = -1;
     public static final String ACTION_SET = "io.github.kelebao.colorosclockseconds.SET_PALETTE_BANK";
     public static final String EXTRA_TARGET = "palette_bank_target";
 
@@ -36,14 +37,16 @@ public final class PaletteBank {
     public static final class Palette {
         private final int[] colors;
         private final int[] gradient;
+        private final int direction;
 
         public Palette(int... colors) {
-            this(colors, null);
+            this(colors, null, INHERIT_DIRECTION);
         }
 
-        private Palette(int[] colors, int[] gradient) {
+        private Palette(int[] colors, int[] gradient, int direction) {
             this.colors = opaque(colors);
             this.gradient = gradient == null ? null : opaque(gradient);
+            this.direction = checkedDirection(direction);
         }
 
         private static int[] opaque(int[] colors) {
@@ -70,7 +73,19 @@ public final class PaletteBank {
             if (stops.length != 2 && stops.length != Target.CLOCK.colorCount) {
                 throw new IllegalArgumentException("Invalid gradient stop count");
             }
-            return new Palette(colors, stops);
+            return new Palette(colors, stops, direction);
+        }
+
+        public int directionOr(int fallback) {
+            return direction == INHERIT_DIRECTION ? fallback : direction;
+        }
+
+        public Palette withDirection(int value) {
+            return value == direction ? this : new Palette(colors, gradient, value);
+        }
+
+        public Palette withColors(int[] values) {
+            return new Palette(values, gradient, direction);
         }
 
         public int size() {
@@ -94,12 +109,12 @@ public final class PaletteBank {
         @Override
         public boolean equals(Object other) {
             return other instanceof Palette palette && Arrays.equals(colors, palette.colors)
-                    && Arrays.equals(gradient, palette.gradient);
+                    && Arrays.equals(gradient, palette.gradient) && direction == palette.direction;
         }
 
         @Override
         public int hashCode() {
-            return 31 * Arrays.hashCode(colors) + Arrays.hashCode(gradient);
+            return 31 * (31 * Arrays.hashCode(colors) + Arrays.hashCode(gradient)) + direction;
         }
     }
 
@@ -107,12 +122,60 @@ public final class PaletteBank {
     private final Palette[][] groups;
     private final int darkSlot;
     private final int lightSlot;
+    private final int autoMask;
+    private final int darkDirection;
+    private final int lightDirection;
 
     private PaletteBank(Target target, Palette[][] groups, int darkSlot, int lightSlot) {
+        this(target, groups, darkSlot, lightSlot, 0, INHERIT_DIRECTION, INHERIT_DIRECTION);
+    }
+
+    private PaletteBank(Target target, Palette[][] groups, int darkSlot, int lightSlot,
+                        int autoMask, int darkDirection, int lightDirection) {
         this.target = target;
         this.groups = groups;
         this.darkSlot = darkSlot;
         this.lightSlot = lightSlot;
+        this.autoMask = autoMask;
+        this.darkDirection = checkedDirection(darkDirection);
+        this.lightDirection = checkedDirection(lightDirection);
+    }
+
+    private static int checkedDirection(int value) {
+        if (value < INHERIT_DIRECTION || value >= ClockSecondsConfig.GRADIENT_DIRECTION_COUNT) {
+            throw new IllegalArgumentException("Invalid gradient direction");
+        }
+        return value;
+    }
+
+    private static int flag(boolean light) {
+        return light ? 2 : 1;
+    }
+
+    public boolean autoContrast(boolean light) {
+        return (autoMask & flag(light)) != 0;
+    }
+
+    public boolean hasAutoContrast() {
+        return autoMask != 0;
+    }
+
+    public PaletteBank withAutoContrast(boolean light, boolean enabled) {
+        if (autoContrast(light) == enabled) return this;
+        int mask = enabled ? autoMask | flag(light) : autoMask & ~flag(light);
+        return new PaletteBank(target, groups,
+                light || !enabled ? darkSlot : ORIGINAL, !light || !enabled ? lightSlot : ORIGINAL,
+                mask, darkDirection, lightDirection);
+    }
+
+    public int primaryDirection(boolean light, int fallback) {
+        int value = light ? lightDirection : darkDirection;
+        return value == INHERIT_DIRECTION ? fallback : value;
+    }
+
+    public PaletteBank withPrimaryDirection(boolean light, int direction) {
+        return new PaletteBank(target, groups, darkSlot, lightSlot, autoMask,
+                light ? darkDirection : direction, light ? direction : lightDirection);
     }
 
     private static final PaletteBank[] DEFAULTS = Arrays.stream(Target.values())
@@ -144,7 +207,7 @@ public final class PaletteBank {
     }
 
     public boolean hasActivePalette() {
-        return darkSlot != ORIGINAL || lightSlot != ORIGINAL;
+        return darkSlot != ORIGINAL || lightSlot != ORIGINAL || hasAutoContrast();
     }
 
     public Palette slot(boolean light, int index) {
@@ -159,7 +222,8 @@ public final class PaletteBank {
     public PaletteBank withSelection(boolean light, int index) {
         if (index < ORIGINAL || index >= SLOT_COUNT) throw new IllegalArgumentException("Invalid slot");
         if (selected(light) == index) return this;
-        return new PaletteBank(target, groups, light ? darkSlot : index, light ? index : lightSlot);
+        return new PaletteBank(target, groups, light ? darkSlot : index, light ? index : lightSlot,
+                index == ORIGINAL ? autoMask : autoMask & ~flag(light), darkDirection, lightDirection);
     }
 
     public PaletteBank withSlot(boolean light, int index, Palette palette) {
@@ -168,39 +232,40 @@ public final class PaletteBank {
         Palette[][] updated = groups.clone();
         updated[side] = groups[side].clone();
         updated[side][index] = palette;
-        return new PaletteBank(target, updated, darkSlot, lightSlot);
+        return new PaletteBank(target, updated, darkSlot, lightSlot, autoMask, darkDirection, lightDirection);
     }
 
-    /** Called only when a system color callback can identify a uniform, opaque local background. */
-    public Palette forBackground(boolean light, int background) {
-        return forBackground(light, background, false);
+    /** A scene override is evaluated only for the primary color on an identifiable background. */
+    public Palette contrastOverride(boolean light, int background, Palette primary, boolean gradient) {
+        if (!autoContrast(light) || primary == null
+                || score(primary, background, gradient) >= target.minimumContrast) return null;
+        Palette best = null;
+        float bestScore = 0;
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            Palette candidate = slot(light, i);
+            float contrast = score(candidate, background, gradient);
+            if (contrast > bestScore) {
+                best = candidate;
+                bestScore = contrast;
+            }
+        }
+        return best;
     }
 
-    public Palette forBackground(boolean light, int background, boolean gradient) {
-        int preferred = selected(light);
-        if (preferred == ORIGINAL) return null;
-        for (int offset = 0; offset < SLOT_COUNT; offset++) {
-            Palette candidate = slot(light, (preferred + offset) % SLOT_COUNT);
-            Palette check = gradient ? new Palette(candidate.stops()) : candidate;
-            if (PaletteMix.fits(check, background, target.minimumContrast)) return candidate;
-        }
-        Palette selected = active(light);
-        int[] adjusted = gradient ? selected.gradientColors() : selected.toArray();
-        for (int i = 0; i < adjusted.length; i++) {
-            adjusted[i] = PaletteMix.ensureContrast(adjusted[i], background, target.minimumContrast);
-        }
-        if (!PaletteMix.fits(new Palette(adjusted), background, target.minimumContrast)) {
-            Arrays.fill(adjusted, PaletteMix.contrastInk(background));
-        }
-        return gradient ? selected.withGradient(adjusted) : new Palette(adjusted, selected.gradient);
+    private static float score(Palette palette, int background, boolean gradient) {
+        return PaletteMix.minimumContrast(gradient ? new Palette(palette.stops()) : palette, background);
     }
 
     public String encode() {
         StringBuilder value = new StringBuilder().append(darkSlot).append(',').append(lightSlot);
+        if (autoMask != 0 || darkDirection != INHERIT_DIRECTION || lightDirection != INHERIT_DIRECTION) {
+            value.append(',').append(autoMask).append(',').append(darkDirection).append(',').append(lightDirection);
+        }
         for (Palette[] group : groups) {
             for (Palette palette : group) {
                 appendColors(value.append(';'), palette.colors);
                 if (palette.gradient != null) appendColors(value.append('/'), palette.gradient);
+                if (palette.direction != INHERIT_DIRECTION) value.append('@').append(palette.direction);
             }
         }
         return value.toString();
@@ -224,20 +289,26 @@ public final class PaletteBank {
         if (parts.length != 1 + 2 * SLOT_COUNT) return defaults(target);
         try {
             String[] selections = parts[0].split(",", -1);
-            if (selections.length != 2) return defaults(target);
+            if (selections.length != 2 && selections.length != 5) return defaults(target);
             Palette[][] groups = new Palette[2][SLOT_COUNT];
             for (int side = 0; side < groups.length; side++) {
                 for (int index = 0; index < SLOT_COUNT; index++) {
-                    String[] raw = parts[1 + side * SLOT_COUNT + index].split("/", -1);
+                    String[] style = parts[1 + side * SLOT_COUNT + index].split("@", -1);
+                    if (style.length > 2) return defaults(target);
+                    String[] raw = style[0].split("/", -1);
                     if (raw.length > (target == Target.CLOCK ? 2 : 1)) return defaults(target);
                     int[] colors = parseColors(raw[0]);
                     if (colors.length != target.colorCount) return defaults(target);
                     Palette palette = new Palette(colors);
-                    groups[side][index] = raw.length == 1 ? palette : palette.withGradient(parseColors(raw[1]));
+                    if (raw.length == 2) palette = palette.withGradient(parseColors(raw[1]));
+                    if (style.length == 2) palette = palette.withDirection(Integer.parseInt(style[1]));
+                    groups[side][index] = palette;
                 }
             }
-            return new PaletteBank(target, groups, ORIGINAL, ORIGINAL)
-                    .withSelection(false, Integer.parseInt(selections[0]))
+            PaletteBank bank = selections.length == 2 ? new PaletteBank(target, groups, ORIGINAL, ORIGINAL)
+                    : new PaletteBank(target, groups, ORIGINAL, ORIGINAL, Integer.parseInt(selections[2]) & 3,
+                            Integer.parseInt(selections[3]), Integer.parseInt(selections[4]));
+            return bank.withSelection(false, Integer.parseInt(selections[0]))
                     .withSelection(true, Integer.parseInt(selections[1]));
         } catch (IllegalArgumentException ignored) {
             return defaults(target);

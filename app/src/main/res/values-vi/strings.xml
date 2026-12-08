@@ -297,12 +297,14 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_outline_small">Small · 1 px</string>
     <string name="settings_outline_medium">Medium · 2 px</string>
     <string name="settings_outline_large">Large · 3 px</string>
-    <string name="settings_palette_original">Original colors</string>
+    <string name="settings_palette_original">Màu chính</string>
     <string name="settings_palette_slot_dark">D%1$d</string>
     <string name="settings_palette_slot_light">L%1$d</string>
     <string name="settings_palette_save_slot">Lưu làm bộ dự phòng</string>
     <string name="settings_palette_save_apply">Lưu và dùng</string>
-    <string name="settings_palette_use_original">Dùng màu gốc</string>
+    <string name="settings_palette_auto_contrast">Tương phản tự động</string>
+    <string name="settings_palette_auto_help">With automatic contrast enabled, the status bar uses your primary colors first. When SystemUI provides a color update and the local background has a known solid color, the app checks readability. If the primary colors fall below the contrast threshold, it checks alternatives 1 through 3 for the same light or dark background and temporarily uses the one with the best contrast. Applying an alternative yourself turns off automatic contrast for that background.</string>
+    <string name="settings_palette_use_original">Dùng màu chính</string>
     <string name="settings_palette_active">%1$s, đang dùng</string>
     <string name="settings_palette_color_number">Màu %1$d</string>
     <string name="settings_battery_range_low">Thấp</string>

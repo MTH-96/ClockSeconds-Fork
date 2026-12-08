@@ -226,6 +226,7 @@ public final class ModuleSettingsActivity extends Activity {
     private boolean mCfgSeconds;
     private boolean mCfgHourColorOn;
     private PaletteBank.Palette mCfgClockPalette;
+    private int mCfgPrimaryGradientDir = PaletteBank.INHERIT_DIRECTION;
     private boolean mCfgGradientOn;
     /** 渐变方向（0 水平 / 1 竖直 / 2 对角，vc281）。 */
     private int mCfgGradientDir;
@@ -680,7 +681,9 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgDigitColors = ClockSecondsConfig.getDigitColors(getContentResolver());
         PaletteBank bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK);
         int systemColor = ClockSecondsConfig.getSystemTextColor(getContentResolver(), text());
-        mCfgClockPalette = bank.active(ClockSecondsConfig.isLightStatusBarBackground(systemColor));
+        boolean light = ClockSecondsConfig.isLightStatusBarBackground(systemColor);
+        mCfgClockPalette = bank.active(light);
+        mCfgPrimaryGradientDir = bank.primaryDirection(light, PaletteBank.INHERIT_DIRECTION);
         mAdaptiveColor = ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver());
         reloadLightCaches();
         mCfgGradientOn = ClockSecondsConfig.isGradientEnabled(getContentResolver());
@@ -1898,7 +1901,7 @@ public final class ModuleSettingsActivity extends Activity {
                 which == 0 ? mCfgGradStart : mCfgGradEnd,
                 which == 0 ? mCfgGradStartLight : mCfgGradEndLight, lightPaletteActive());
         if (stored != ClockSecondsConfig.GRADIENT_COLOR_AUTO) {
-            return stored;
+            return ClockSecondsConfig.decodeGradientColor(stored);
         }
         // U-20261115⑬：AUTO 回落与模块 gradientRawStart/End 同语义——走 slotColor（浅色副键激活时
         // 会解析到副键值），不直接读常规键。
@@ -1930,7 +1933,7 @@ public final class ModuleSettingsActivity extends Activity {
     /** 统一取色入口：数字位走原逻辑，渐变端点走自己的键。 */
     private void applyColor(final int target, final int color) {
         if (target >= 6) {
-            applyGradientColor(target - 6, color);
+            applyGradientColor(target - 6, ClockSecondsConfig.encodeGradientColor(color));
             return;
         }
         applyDigitColor(target, color);
@@ -6957,7 +6960,9 @@ public final class ModuleSettingsActivity extends Activity {
             }
             // 自己画（见 SettingsPreviewClock 注释）：色带起点 = 文字左边缘，不再依赖 shader 原点。
 
-            ((SettingsPreviewClock) previewView).setGradientDirection(mCfgGradientDir);
+            ((SettingsPreviewClock) previewView).setGradientDirection(bank == null
+                    ? (mCfgPrimaryGradientDir < 0 ? mCfgGradientDir : mCfgPrimaryGradientDir)
+                    : bank.directionOr(mCfgGradientDir));
             ((SettingsPreviewClock) previewView).setGradientShift(gradXOffUse);
             if (bank != null) {
                 ((SettingsPreviewClock) previewView).setGradientColors(bank.gradientColors());

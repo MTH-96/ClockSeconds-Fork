@@ -71,12 +71,17 @@ public final class PaletteMix {
     }
 
     static boolean fits(PaletteBank.Palette palette, int background, float minimum) {
+        return minimumContrast(palette, background) >= minimum;
+    }
+
+    static float minimumContrast(PaletteBank.Palette palette, int background) {
         float bg = ClockSecondsConfig.relativeLuminance(background);
         int intervals = (palette.size() - 1) * 4;
+        float worst = Float.POSITIVE_INFINITY;
         for (int i = 0; i <= intervals; i++) {
-            if (contrast(palette.sample(i / (float) intervals), bg) < minimum) return false;
+            worst = Math.min(worst, contrast(palette.sample(i / (float) intervals), bg));
         }
-        return true;
+        return worst;
     }
 
     static int contrastInk(int background) {
