@@ -8,7 +8,13 @@
 
 ## Fork 新增功能
 
-[下載 ClockSeconds-Fork v1.1](https://github.com/MTH-96/ClockSeconds-Fork/releases/tag/v1.1)
+[下載最新版 ClockSeconds-Fork](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
+
+### v1.2
+
+- **統一配色設定**。時間、電量與通知列共用單色／漸層設定介面、色票與預覽。每組配色各自保留漸層類型與方向。
+- **自動對比判別**。優先使用主色彩，在取得可判斷的背景且主色彩不易辨識時，才從同背景的三組備用配色中選取對比最高的一組。
+- **獨立描邊**。時間、電量與系統圖示各有描邊開關，可以設定顏色與小、中、大三種粗細。
 
 ### v1.1
 
@@ -25,7 +31,7 @@
 
 ## 安裝
 
-1. 依 LSPosed 版本選用 Legacy 或 API 102 APK。 [發行頁](https://github.com/MTH-96/ClockSeconds-Fork/releases/tag/v1.1)
+1. 依 LSPosed 版本選用 Legacy 或 API 102 APK。 [發行頁](https://github.com/MTH-96/ClockSeconds-Fork/releases/latest)
 2. 在 LSPosed 啟用模組，勾選「系統介面」作用域（`com.android.systemui`）。
 3. 初次安裝或更新 APK 後重啟 SystemUI。可從 LSPosed 管理器開啟模組設定。
 
