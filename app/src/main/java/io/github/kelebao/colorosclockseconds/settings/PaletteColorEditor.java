@@ -91,6 +91,11 @@ final class PaletteColorEditor extends LinearLayout {
         });
     }
 
+    void setInputEnabled(boolean enabled) {
+        input.setEnabled(enabled);
+        for (SeekBar slider : sliders) slider.setEnabled(enabled);
+    }
+
     void finishEditing() {
         if (!input.hasFocus()) return;
         var keyboard = getContext().getSystemService(android.view.inputmethod.InputMethodManager.class);

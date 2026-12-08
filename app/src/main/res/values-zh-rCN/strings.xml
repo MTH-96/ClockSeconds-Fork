@@ -290,10 +290,10 @@
     <string name="settings_notification_shared_palette_desc">在时间颜色设置中调整逐位配色与渐变。</string>
     <string name="settings_outline">文字描边</string>
     <string name="settings_outline_mode">描边颜色 · %1$s</string>
-    <string name="settings_outline_auto">自动黑白</string>
+    <string name="settings_outline_auto">自动</string>
     <string name="settings_outline_black">黑色</string>
     <string name="settings_outline_white">白色</string>
-    <string name="settings_outline_custom">深浅自定义</string>
+    <string name="settings_outline_custom">自定义</string>
     <string name="settings_outline_size">描边大小 · %1$s</string>
     <string name="settings_outline_small">小 · 1 px</string>
     <string name="settings_outline_medium">中 · 2 px</string>

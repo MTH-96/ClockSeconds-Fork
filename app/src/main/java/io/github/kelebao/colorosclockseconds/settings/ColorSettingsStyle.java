@@ -51,6 +51,14 @@ final class ColorSettingsStyle {
         return card;
     }
 
+    static LinearLayout segmentTrack(Context context, boolean night) {
+        LinearLayout track = new LinearLayout(context);
+        int pad = dp(context, 3);
+        track.setPadding(pad, pad, pad, pad);
+        track.setBackground(round(context, night ? 0xFF2A2340 : 0xFFF1EDFB, 999));
+        return track;
+    }
+
     static void segment(TextView label, boolean night, boolean selected) {
         Context context = label.getContext();
         label.setGravity(Gravity.CENTER);

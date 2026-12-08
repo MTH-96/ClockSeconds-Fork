@@ -289,10 +289,10 @@
     <string name="settings_notification_shared_palette_desc">Edit per-digit colors and gradients in the clock color settings.</string>
     <string name="settings_outline">Text outline</string>
     <string name="settings_outline_mode">Outline color · %1$s</string>
-    <string name="settings_outline_auto">Automatic black or white</string>
+    <string name="settings_outline_auto">自動</string>
     <string name="settings_outline_black">Black</string>
     <string name="settings_outline_white">White</string>
-    <string name="settings_outline_custom">Custom for light and dark</string>
+    <string name="settings_outline_custom">カスタム</string>
     <string name="settings_outline_size">Stroke size · %1$s</string>
     <string name="settings_outline_small">Small · 1 px</string>
     <string name="settings_outline_medium">Medium · 2 px</string>

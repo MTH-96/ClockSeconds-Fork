@@ -102,7 +102,7 @@ public class AdvancedSettingsActivity extends Activity {
     /** 全量页内容容器：保存/重命名/删除后整体重建。 */
     private LinearLayout mAllWrap;
 
-    private TextView[] mDirPills;
+    private GradientDirectionRow mDirectionRow;
 
     /** 当前调色目标：单色页不用（-1），渐变页 0..3 = ①起点/②中间2/③中间3/④终点（t6）。 */
     private int mGradTarget = -1;
@@ -1149,158 +1149,13 @@ public class AdvancedSettingsActivity extends Activity {
         mHueSlider.setOnSeekBarChangeListener(l);
         mSatSlider.setOnSeekBarChangeListener(l);
         mValSlider.setOnSeekBarChangeListener(l);
-        mPaletteBank.addActions(card);
-        // t20①②：渐变页方向选择迁入调色盘卡（原独立「渐变卡」已删），单行横滑。
         if (mGradPage) {
-            buildDirectionRow(card);
+            mDirectionRow = new GradientDirectionRow(this, isNight(), this::applyGradientDirection);
+            card.addView(mDirectionRow);
+            refreshDirectionRow();
         }
+        mPaletteBank.addActions(card);
         styleTargets();
-    }
-
-    /**
-     * t20①②：方向选择行（原 buildGradientCard 的方向区迁移版）。
-     * 单行 HorizontalScrollView 横排 10 个方向胶囊，可滑动查看；当前选中项
-     * 进入页面时自动滚入视野。点选写 secure gradient_direction 链路不变。
-     */
-    private void buildDirectionRow(LinearLayout card) {
-        // 方向标题行：名称 + 「10」徽标（沿用原渐变卡样式）
-        LinearLayout dirTitle = new LinearLayout(this);
-        dirTitle.setOrientation(LinearLayout.HORIZONTAL);
-        dirTitle.setGravity(Gravity.CENTER_VERTICAL);
-        TextView dirLabel = new TextView(this);
-        dirLabel.setText(R.string.settings_gradient_dir);
-        dirLabel.setTextSize(12f);
-        dirLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        dirLabel.setTextColor(text2());
-        dirTitle.addView(dirLabel);
-        View spacer = new View(this);
-        LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(0, 1, 1f);
-        dirTitle.addView(spacer, spl);
-        TextView countBadge = new TextView(this);
-        // U-20261118①：徽标显示 UI 实际暴露的方向数（2 基础 + 2 特效 = 4），不再等于 COUNT。
-        countBadge.setTextSize(10f);
-        countBadge.setTextColor(text2());
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(dp(999));
-        badgeBg.setStroke(dp(1), isNight() ? 0x37305A : 0xDDDDDD);
-        countBadge.setBackground(badgeBg);
-        countBadge.setPadding(dp(8), dp(2), dp(8), dp(2));
-        dirTitle.addView(countBadge);
-        LinearLayout.LayoutParams dtl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dtl.topMargin = dp(12);
-        dirTitle.setLayoutParams(dtl);
-        card.addView(dirTitle);
-
-        // 单行横滑：U-20261118① 方向精简 + U-20261118③ 新形式——
-        // 上→下 / 左→右 两个基础方向，象限光晕 Mesh / 颗粒噪点 Grain 两个特效方向，
-        // 镀铬金属 Chrome / 斜纹糖果 Stripes / 波浪切割 Wave-Slice 三个新形式方向；
-        // 旧 dir 2..9 与已收编特效键值保留（老预设仍能正确回显），渲染统一走 GradientShaderFactory。
-        mDirPills = new TextView[ClockSecondsConfig.GRADIENT_DIRECTION_COUNT];
-        final int[] dirOrder = {
-                ClockSecondsConfig.GRADIENT_DIRECTION_VERTICAL,
-                ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL,
-                ClockSecondsConfig.GRADIENT_DIRECTION_MESH_QUADRANT,
-                ClockSecondsConfig.GRADIENT_DIRECTION_GRAIN,
-                ClockSecondsConfig.GRADIENT_DIRECTION_CHROME,
-                ClockSecondsConfig.GRADIENT_DIRECTION_STRIPES,
-                ClockSecondsConfig.GRADIENT_DIRECTION_WAVE_SLICE,
-                ClockSecondsConfig.GRADIENT_DIRECTION_LOW_POLY,
-                ClockSecondsConfig.GRADIENT_DIRECTION_TERRAZZO,
-                ClockSecondsConfig.GRADIENT_DIRECTION_QR_CODE,
-                ClockSecondsConfig.GRADIENT_DIRECTION_MERCURY
-        };
-        final String[] dirLabels = {
-                getString(R.string.settings_gradient_dir_v),
-                getString(R.string.settings_gradient_dir_h),
-                getString(R.string.settings_gradient_dir_mesh_quadrant),
-                getString(R.string.settings_gradient_dir_grain),
-                getString(R.string.settings_gradient_dir_chrome),
-                getString(R.string.settings_gradient_dir_stripes),
-                getString(R.string.settings_gradient_dir_wave_slice),
-                getString(R.string.settings_gradient_dir_low_poly),
-                getString(R.string.settings_gradient_dir_terrazzo),
-                getString(R.string.settings_gradient_dir_qr_code),
-                getString(R.string.settings_gradient_dir_mercury)
-        };
-        countBadge.setText(dirOrder.length + "");   // U-20261118①③④⑤⑥：2 基础 + 2 特效 + 7 新形式 = 11
-        final int currentDir = editorDirection();
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        for (int idx = 0; idx < dirOrder.length; idx++) {
-            TextView pill = new TextView(this);
-            pill.setText(dirLabels[idx]);
-            pill.setTextSize(11f);
-            pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            pill.setGravity(Gravity.CENTER);
-            pill.setPadding(dp(10), dp(6), dp(10), dp(6));
-            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            plp.rightMargin = dp(6);
-            pill.setLayoutParams(plp);
-            pill.setClickable(true);
-            pill.setFocusable(true);
-            final int dir = dirOrder[idx];
-            pill.setOnClickListener(v -> applyGradientDirection(dir));
-            row.addView(pill);
-            mDirPills[dir] = pill;   // 按方向值索引：refreshDirPills(dir) 直接命中
-        }
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setClipChildren(false);
-        hs.setClipToPadding(false);
-        hs.addView(row);
-        // t26⑤ + t38② + t42 + B：可滑动提示移到「渐变方向」标题行（与方向数徽标同排），不再压住方向胶囊；
-        // 首次横向滑动后淡出；浅/深色下都清晰可读。
-        final TextView swipeHint = new TextView(this);
-        // U-20261115②：只保留动态箭头本体（「左右滑动」文字取消），箭头自身往返平移示意。
-        // U-20261115③/④：放大加粗 + 全不透明高对比色 + 去掉 alpha 呼吸，解决「太小、不清晰」。
-        swipeHint.setText("⇆");
-        // U-20261115⑤：箭头恢复以前的大小（22f 常规字重），仅保留动态往返动画。
-        swipeHint.setTextSize(22f);
-        swipeHint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        swipeHint.setTextColor(isNight() ? 0xFFCBBBFF : 0xFF7C5CE0);
-        swipeHint.setGravity(Gravity.CENTER_VERTICAL);
-        swipeHint.setPadding(dp(10), 0, dp(4), 0);
-        dirTitle.addView(swipeHint);
-
-        // 动态箭头提醒：常驻不淡出，箭头做左右往返平移 + 轻微缩放脉动；
-        // 文字始终 alpha=1f，保证任何时刻都清晰可读。
-        final android.animation.ValueAnimator hintAnim =
-                android.animation.ValueAnimator.ofFloat(0f, 1f);
-        hintAnim.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        hintAnim.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        hintAnim.setDuration(1100);
-        hintAnim.addUpdateListener(a -> {
-            float k = (float) a.getAnimatedValue();   // 0..1 往返
-            swipeHint.setTranslationX(dp(14) * (k - 0.5f) * 2f);
-            float pulse = 0.92f + 0.08f * (1f - Math.abs(k - 0.5f) * 2f);
-            swipeHint.setScaleX(pulse);
-            swipeHint.setScaleY(pulse);
-        });
-        hintAnim.start();
-        // 页面销毁时停掉无限动画，避免泄漏
-        swipeHint.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(android.view.View v) { }
-            @Override public void onViewDetachedFromWindow(android.view.View v) { hintAnim.cancel(); }
-        });
-
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hl.topMargin = dp(7);
-        hs.setLayoutParams(hl);
-        card.addView(hs);
-
-        refreshDirPills(currentDir);
-        // t20②：进入页面把选中胶囊滚入视野（首帧布局完成后按选中 pill 的右缘滚动）
-        final TextView sel = mDirPills[currentDir];
-        hs.post(() -> {
-            if (sel == null || hs.getWidth() <= 0) {
-                return;
-            }
-            int right = (sel.getLeft() + sel.getWidth()) - hs.getWidth() / 2 + sel.getWidth() / 2;
-            hs.smoothScrollTo(Math.max(0, right), 0);
-        });
     }
 
     /**
@@ -1359,7 +1214,7 @@ public class AdvancedSettingsActivity extends Activity {
     private void refreshPaletteEditor() {
         syncSlidersToColor();
         styleTargets();
-        refreshDirPills(editorDirection());
+        refreshDirectionRow();
         refreshPreview();
     }
 
@@ -2559,28 +2414,8 @@ public class AdvancedSettingsActivity extends Activity {
 
     // ---------------- ④ 渐变方向（t20：方向选择已迁入调色盘卡，此处仅状态刷新与写键） ----------------
 
-    private void refreshDirPills(int dir) {
-        if (mDirPills == null) {
-            return;
-        }
-        for (int i = 0; i < mDirPills.length; i++) {
-            TextView pill = mDirPills[i];
-            if (pill == null) {
-                continue;   // U-20261118①：2..9 等已从 UI 收起的方向没有胶囊
-            }
-            boolean sel = (i == dir);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(999));
-            if (sel) {
-                bg.setColor(0xFF7C5CE0);
-                pill.setTextColor(0xFFFFFFFF);
-            } else {
-                bg.setColor(0x00000000);
-                bg.setStroke(dp(1), isNight() ? 0x37305A : 0xDDDDDD);
-                pill.setTextColor(text2());
-            }
-            pill.setBackground(bg);
-        }
+    private void refreshDirectionRow() {
+        if (mDirectionRow != null) mDirectionRow.select(editorDirection(), 0);
     }
 
     private int editorDirection() {
@@ -2591,6 +2426,7 @@ public class AdvancedSettingsActivity extends Activity {
 
     private void applyGradientDirection(int dir) {
         if (mPaletteBank != null) {
+            endHexEditing();
             mPaletteBank.setDirection(dir);
             return;
         }
@@ -2600,8 +2436,7 @@ public class AdvancedSettingsActivity extends Activity {
         SecureSettingWriter.write(this, PaletteBank.Target.CLOCK.key, value, new Intent(PaletteBank.ACTION_SET)
                 .putExtra(PaletteBank.EXTRA_TARGET, PaletteBank.Target.CLOCK.key)
                 .putExtra(ClockSecondsConfig.EXTRA_COLORS, value), ok -> {
-                    if (ok) refreshDirPills(dir);
-                    else toastWriteFailed();
+                    if (!ok) toastWriteFailed();
                 });
     }
 

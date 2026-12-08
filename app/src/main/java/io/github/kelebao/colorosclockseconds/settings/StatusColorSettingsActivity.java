@@ -1,7 +1,6 @@
 package io.github.kelebao.colorosclockseconds.settings;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -65,7 +64,7 @@ public final class StatusColorSettingsActivity extends Activity {
     private EditText mediumLimit;
     private PaletteColorEditor colorEditor;
     private LinearLayout colorTargets;
-    private Button gradientDirection;
+    private GradientDirectionRow directionRow;
     private LinearLayout thresholdControls;
     private Switch shadeClock;
     private Switch statusIcons;
@@ -378,56 +377,24 @@ public final class StatusColorSettingsActivity extends Activity {
         }
         colorEditor = new PaletteColorEditor(this, night, this::pickColor);
         colorTargets.addView(colorEditor);
-        gradientDirection = button("");
-        gradientDirection.setOnClickListener(v -> showGradientDirections());
-        addAction(card, gradientDirection);
+        directionRow = new GradientDirectionRow(this, night, direction -> {
+            colorEditor.finishEditing();
+            paletteBank.setDirection(direction);
+        });
+        card.addView(directionRow);
         paletteBank.addActions(card);
     }
 
-    private static final int[] DIRECTIONS = {1, 0, 11, 16, 19, 20, 21, 22, 23, 24, 25};
-    private static final int[] DIRECTION_LABELS = {
-            R.string.settings_gradient_dir_v, R.string.settings_gradient_dir_h,
-            R.string.settings_gradient_dir_mesh_quadrant, R.string.settings_gradient_dir_grain,
-            R.string.settings_gradient_dir_chrome, R.string.settings_gradient_dir_stripes,
-            R.string.settings_gradient_dir_wave_slice, R.string.settings_gradient_dir_low_poly,
-            R.string.settings_gradient_dir_terrazzo, R.string.settings_gradient_dir_qr_code,
-            R.string.settings_gradient_dir_mercury
-    };
-
-    private void showGradientDirections() {
-        boolean rangeColors = batteryPage && paletteBank.editingSlot();
-        boolean inheritsClock = !paletteBank.editingSlot();
-        int offset = rangeColors || inheritsClock ? 1 : 0;
-        CharSequence[] labels = new CharSequence[DIRECTIONS.length + offset];
-        if (rangeColors) labels[0] = getText(R.string.settings_battery_color_thresholds);
-        if (inheritsClock) labels[0] = getText(R.string.settings_battery_color_gradient);
-        int direction = paletteBank.direction(PaletteBank.INHERIT_DIRECTION);
-        int checked = offset > 0 && direction < 0 ? 0 : -1;
-        for (int i = 0; i < DIRECTIONS.length; i++) {
-            labels[i + offset] = getText(DIRECTION_LABELS[i]);
-            if (direction == DIRECTIONS[i]) checked = i + offset;
-        }
-        new AlertDialog.Builder(this).setTitle(R.string.settings_gradient_dir)
-                .setSingleChoiceItems(labels, checked, (dialog, item) -> {
-                    dialog.dismiss();
-                    colorEditor.finishEditing();
-                    paletteBank.setDirection(offset > 0 && item == 0
-                            ? PaletteBank.INHERIT_DIRECTION : DIRECTIONS[item - offset]);
-                }).setNegativeButton(android.R.string.cancel, null).show();
-    }
-
     private void refreshGradientDirection() {
-        boolean show = paletteBank.editingSlot() || (batteryPage ? mode == BatteryColors.GRADIENT
-                : statusIcons.isChecked());
-        gradientDirection.setVisibility(show ? View.VISIBLE : View.GONE);
-        int selected = paletteBank.direction(PaletteBank.INHERIT_DIRECTION);
-        String label = getString(R.string.settings_gradient_dir);
-        int choice = batteryPage && paletteBank.editingSlot() && selected < 0
-                ? R.string.settings_battery_color_thresholds : 0;
-        for (int i = 0; i < DIRECTIONS.length; i++) {
-            if (selected == DIRECTIONS[i]) choice = DIRECTION_LABELS[i];
-        }
-        gradientDirection.setText(choice == 0 ? label : label + " · " + getString(choice));
+        boolean alternate = paletteBank.editingSlot();
+        boolean show = alternate || (batteryPage ? mode == BatteryColors.GRADIENT : statusIcons.isChecked());
+        directionRow.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        int inherited = !alternate ? R.string.settings_battery_color_gradient
+                : batteryPage ? R.string.settings_battery_color_thresholds : 0;
+        int fallback = inherited == 0 ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL
+                : PaletteBank.INHERIT_DIRECTION;
+        directionRow.select(paletteBank.direction(fallback), inherited);
     }
 
     private void onPaletteChanged() {

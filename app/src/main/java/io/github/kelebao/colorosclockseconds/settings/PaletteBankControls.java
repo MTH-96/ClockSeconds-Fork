@@ -3,10 +3,18 @@ package io.github.kelebao.colorosclockseconds.settings;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Switch;
 import android.view.Gravity;
@@ -15,7 +23,9 @@ import android.widget.Toast;
 import java.util.Objects;
 import java.util.Random;
 
+import io.github.kelebao.colorosclockseconds.BatteryColors;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
+import io.github.kelebao.colorosclockseconds.ColonLiftSpan;
 import io.github.kelebao.colorosclockseconds.PaletteBank;
 import io.github.kelebao.colorosclockseconds.PaletteMix;
 import io.github.kelebao.colorosclockseconds.R;
@@ -61,10 +71,7 @@ final class PaletteBankControls {
         editing[1] = bank.selected(true);
         restore(state);
 
-        LinearLayout strip = new LinearLayout(activity);
-        int pad = dp(3);
-        strip.setPadding(pad, pad, pad, pad);
-        strip.setBackground(ColorSettingsStyle.round(activity, night ? 0xFF2A2340 : 0xFFF1EDFB, 999));
+        LinearLayout strip = ColorSettingsStyle.segmentTrack(activity, night);
         addRow(card, strip);
         for (int i = 0; i < slots.length; i++) {
             int slot = i - 1;
@@ -229,26 +236,108 @@ final class PaletteBankControls {
         }
     }
 
+    private PaletteBank.Palette mixColors(PaletteBank.Palette current, PaletteBank.Palette mix) {
+        if (target != PaletteBank.Target.CLOCK) return current.withColors(mix.toArray());
+        return gradientClock ? current.withGradient(mix.gradientEdge(false), mix.gradientEdge(true))
+                : current.withGradient(current.gradientColors()).withColors(mix.toArray());
+    }
+
     private void useMix(PaletteBank.Palette mix) {
         finishEditing.run();
-        PaletteBank.Palette current = preview();
-        if (target == PaletteBank.Target.CLOCK) {
-            mix = gradientClock
-                    ? current.withGradient(mix.gradientEdge(false), mix.gradientEdge(true))
-                    : current.withGradient(current.gradientColors()).withColors(mix.toArray());
-        } else {
-            mix = current.withColors(mix.toArray());
-        }
-        setDraft(mix);
+        setDraft(mixColors(preview(), mix));
         onChange.run();
     }
 
     private void presets() {
-        CharSequence[] names = new CharSequence[FAMILIES.length];
-        for (int i = 0; i < names.length; i++) names[i] = activity.getText(FAMILIES[i]);
-        new AlertDialog.Builder(activity).setTitle(R.string.settings_palette_builtins)
-                .setItems(names, (d, index) -> useMix(PaletteMix.builtin(target, light, index)))
-                .setNegativeButton(android.R.string.cancel, null).show();
+        finishEditing.run();
+        PaletteBank.Palette current = preview();
+        if (current == null) return;
+        boolean lightBackground = light;
+        int direction = current.directionOr(target == PaletteBank.Target.CLOCK
+                ? ClockSecondsConfig.getGradientDirection(activity.getContentResolver())
+                : ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
+        boolean batteryGradient = target == PaletteBank.Target.BATTERY
+                && current.directionOr(PaletteBank.INHERIT_DIRECTION) >= 0;
+        int[] batteryLevels = target == PaletteBank.Target.BATTERY && !batteryGradient
+                ? batteryPreviewLevels() : null;
+
+        ScrollView scroller = new ScrollView(activity);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16), dp(6), dp(16), dp(8));
+        scroller.addView(list);
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(R.string.settings_palette_builtins)
+                .setView(scroller).setNegativeButton(android.R.string.cancel, null).create();
+        for (int i = 0; i < FAMILIES.length; i++) {
+            PaletteBank.Palette mix = PaletteMix.builtin(target, lightBackground, i);
+            PaletteBank.Palette styled = mixColors(current, mix);
+            LinearLayout option = new LinearLayout(activity);
+            option.setGravity(Gravity.CENTER_VERTICAL);
+            option.setPadding(dp(10), dp(6), dp(6), dp(6));
+            option.setMinimumHeight(dp(64));
+            option.setFocusable(true);
+            option.setBackground(new RippleDrawable(ColorStateList.valueOf(0x237C5CE0),
+                    ColorSettingsStyle.round(activity, night ? 0xFF2A2340 : 0xFFF8F5FE, 14), null));
+            TextView name = new TextView(activity);
+            name.setText(FAMILIES[i]);
+            name.setTextSize(14);
+            name.setTextColor(ColorSettingsStyle.text(night));
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
+            nameParams.setMarginEnd(dp(8));
+            option.addView(name, nameParams);
+            option.addView(presetPreview(styled, lightBackground, direction, batteryGradient, batteryLevels),
+                    new LinearLayout.LayoutParams(dp(142), dp(54)));
+            option.setOnClickListener(v -> {
+                dialog.dismiss();
+                useMix(mix);
+            });
+            LinearLayout.LayoutParams optionParams = new LinearLayout.LayoutParams(-1, -2);
+            optionParams.bottomMargin = dp(5);
+            list.addView(option, optionParams);
+        }
+        dialog.show();
+    }
+
+    private SettingsPreviewClock presetPreview(PaletteBank.Palette palette, boolean lightBackground,
+                                               int direction, boolean batteryGradient, int[] batteryLevels) {
+        SettingsPreviewClock preview = new SettingsPreviewClock(activity);
+        preview.setGravity(Gravity.CENTER);
+        preview.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        preview.setTextColor(lightBackground ? 0xFF251D36 : 0xFFEAE6F8);
+        preview.setBackground(ColorSettingsStyle.previewGlow(activity, lightBackground));
+        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        preview.setTextSize(20);
+        if (batteryLevels != null) {
+            SpannableStringBuilder sample = new SpannableStringBuilder();
+            for (int i = 0; i < batteryLevels.length; i++) {
+                if (i > 0) sample.append("  ");
+                int start = sample.length();
+                sample.append(Integer.toString(batteryLevels[i])).append('%');
+                sample.setSpan(new ForegroundColorSpan(palette.at(i)), start, sample.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            preview.setTextSize(15);
+            preview.setText(sample);
+        } else if (target == PaletteBank.Target.CLOCK && !gradientClock) {
+            SpannableStringBuilder sample = new SpannableStringBuilder("12:34:56");
+            for (int i = 0; i < sample.length(); i++) {
+                int slot = ClockSecondsConfig.slotOfChar(sample, i);
+                Object span = slot >= 0 ? new ForegroundColorSpan(palette.at(slot)) : new ColonLiftSpan();
+                sample.setSpan(span, i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            preview.setText(sample);
+        } else {
+            preview.setGradientDirection(direction);
+            preview.setGradientColors(palette.gradientColors());
+            preview.setText(batteryGradient ? "65%" : target == PaletteBank.Target.ICONS ? "▂▃▅▇   ◉" : "12:34:56");
+        }
+        return preview;
+    }
+
+    private int[] batteryPreviewLevels() {
+        BatteryColors colors = BatteryColors.decode(Settings.Secure.getString(activity.getContentResolver(),
+                ClockSecondsConfig.BATTERY_COLORS_KEY));
+        return new int[]{colors.lowThrough(), colors.mediumThrough(), (colors.mediumThrough() + 101) / 2};
     }
 
     private void commit(boolean activate) {
