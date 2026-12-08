@@ -286,7 +286,7 @@
     <string name="settings_notification_clock">下拉面板時鐘跟隨時間配色</string>
     <string name="settings_notification_icons">系統圖示跟隨時間配色</string>
     <string name="settings_notification_shared_palette">共用時間配色</string>
-    <string name="settings_notification_shared_palette_desc">在時間顏色設定中調整逐位配色與漸層。</string>
+    <string name="settings_notification_shared_palette_desc">這裡的顏色與時間頁共用，調整後會同步更新。</string>
     <string name="settings_outline">文字描邊</string>
     <string name="settings_outline_mode">描邊顏色 · %1$s</string>
     <string name="settings_outline_auto">自動</string>

@@ -436,73 +436,9 @@ public class AdvancedSettingsActivity extends Activity {
             return row;
         }
 
-        // U-20261118⑫（02D 全宽下划线）：返回 + 单色/渐变装进一枚铺满整排的一体胶囊；
-        // 选中态改为紫色文字 + 底部指示线，不再用整块紫色胶囊，视觉更轻。
-        LinearLayout pill = new LinearLayout(this);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(isNight() ? 0xFF241D38 : 0xFFFFFFFF);
-        pillBg.setCornerRadius(dp(999));
-        pill.setBackground(pillBg);
-        pill.setClipToOutline(true);
-        pill.setElevation(dp(2));
-
-        TextView back = new TextView(this);
-        back.setText("‹");
-        back.setTextSize(20f);
-        back.setTextColor(text2());
-        back.setGravity(Gravity.CENTER);
-        back.setClickable(true);
-        back.setFocusable(true);
-        back.setOnClickListener(v -> finish());
-        pill.addView(back, new LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.MATCH_PARENT));
-
-        View divider = new View(this);
-        divider.setBackgroundColor(isNight() ? 0x22FFFFFF : 0xFFEDE8F6);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT);
-        pill.addView(divider, dlp);
-
-        pill.addView(fullWidthTab(getString(R.string.settings_tab_mono), !mGradPage,
-                () -> switchPage(false)));
-        pill.addView(fullWidthTab(getString(R.string.settings_tab_gradient), mGradPage,
-                () -> switchPage(true)));
-
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
-        plp.leftMargin = dp(12);
-        plp.rightMargin = dp(12);
-        plp.topMargin = dp(5);
-        plp.bottomMargin = dp(5);
-        row.addView(pill, plp);
-        return row;
-    }
-
-    /** U-20261118⑫（02D）：全宽胶囊内的单个页签，选中态=紫色文字+整条页签下划线（贴胶囊底边）。 */
-    private View fullWidthTab(String label, boolean selected, Runnable onClick) {
-        FrameLayout wrap = new FrameLayout(this);
-        wrap.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        wrap.setClickable(true);
-        wrap.setFocusable(true);
-        wrap.setOnClickListener(v -> onClick.run());
-
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextSize(12f);
-        tv.setGravity(Gravity.CENTER);
-        tv.setTypeface(Typeface.create("sans-serif-medium", selected ? Typeface.BOLD : Typeface.NORMAL));
-        tv.setTextColor(selected ? accent() : text2());
-        wrap.addView(tv, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER));
-
-        View line = new View(this);
-        line.setBackgroundColor(selected ? accent() : 0x00000000);
-        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(2),
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        wrap.addView(line, llp);
-        return wrap;
+        ColorModeTabs tabs = new ColorModeTabs(this, isNight(), accent(), text2(), this::finish, this::switchPage);
+        tabs.select(mGradPage);
+        return tabs;
     }
 
     /** t26⑥：页内单色/渐变切换胶囊（样式沿用 makeTab 的选中态）。 */
