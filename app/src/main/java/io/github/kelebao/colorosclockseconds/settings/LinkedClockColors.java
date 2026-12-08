@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.widget.Toast;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -17,16 +18,22 @@ import io.github.kelebao.colorosclockseconds.R;
 final class LinkedClockColors {
     private record Edit(int value, Intent broadcast) {}
 
+    private static LinkedClockColors instance;
     private final Context context;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable write = this::flush;
     private final Map<String, Edit> pending = new HashMap<>();
-    private Map<String, Edit> writing = Map.of();
+    private Map<String, Edit> writing = Collections.emptyMap();
     private int unfinished;
     private boolean failed;
 
-    LinkedClockColors(Context context) {
-        this.context = context.getApplicationContext();
+    static LinkedClockColors open(Context context) {
+        if (instance == null) instance = new LinkedClockColors(context.getApplicationContext());
+        return instance;
+    }
+
+    private LinkedClockColors(Context context) {
+        this.context = context;
     }
 
     int intValue(String key, int fallback) {
@@ -92,7 +99,7 @@ final class LinkedClockColors {
                     edit.broadcast(), ok -> {
                         failed |= !ok;
                         if (--unfinished != 0) return;
-                        writing = Map.of();
+                        writing = Collections.emptyMap();
                         if (failed) Toast.makeText(context, R.string.settings_write_failed, Toast.LENGTH_LONG).show();
                         if (!pending.isEmpty() && !handler.hasCallbacks(write)) flush();
                     });

@@ -95,7 +95,7 @@ public final class StatusColorSettingsActivity extends Activity {
                 == Configuration.UI_MODE_NIGHT_YES;
         lightPreview = state == null ? !systemNight : state.getBoolean("light");
         night = !lightPreview;
-        sharedClock = new LinkedClockColors(this);
+        sharedClock = LinkedClockColors.open(this);
         int title = batteryPage ? R.string.settings_battery_color : R.string.settings_notification_color;
         setTitle(title);
         if (state != null) range = state.getInt("range");
