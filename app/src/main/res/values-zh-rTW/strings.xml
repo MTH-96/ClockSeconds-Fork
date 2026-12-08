@@ -287,4 +287,10 @@
     <string name="settings_notification_icons">系統圖示跟隨時間配色</string>
     <string name="settings_notification_shared_palette">共用時間配色</string>
     <string name="settings_notification_shared_palette_desc">在時間顏色設定中調整逐位配色與漸層。</string>
+    <string name="settings_outline">文字描邊</string>
+    <string name="settings_outline_mode">描邊顏色 · %1$s</string>
+    <string name="settings_outline_auto">自動黑白</string>
+    <string name="settings_outline_black">黑色</string>
+    <string name="settings_outline_white">白色</string>
+    <string name="settings_outline_custom">深淺各自訂</string>
 </resources>

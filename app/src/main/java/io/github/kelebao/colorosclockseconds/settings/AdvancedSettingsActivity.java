@@ -1,4 +1,5 @@
 package io.github.kelebao.colorosclockseconds.settings;
+import io.github.kelebao.colorosclockseconds.OutlineStyle;
 import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 
 
@@ -90,6 +91,7 @@ public class AdvancedSettingsActivity extends Activity {
 
     /** 共享实时预览钟（vc328）：与首页同一个组件，编辑即所见。 */
     private SettingsPreviewClock mPreviewClock;
+    private OutlineControls mOutlineControls;
     /** HSV 取色状态机：滑杆/方块盘只负责把触摸换算成进度，写入统一走这里。 */
     private final HsvColorController mHsv = new HsvColorController();
 
@@ -330,6 +332,8 @@ public class AdvancedSettingsActivity extends Activity {
         super.onResume();
         // 回到页面时（可能刚去改了系统深浅或被系统杀掉重建）强制同步一次：时间与配色。
         if (mPreviewClock != null) {
+            mOutlineControls.reload();
+            refreshOutlinePreview();
             mPreviewClock.setAutoTick(true);
             mPreviewClock.refreshNow();
         }
@@ -382,6 +386,9 @@ public class AdvancedSettingsActivity extends Activity {
         // U-20261118⑬：用户要求卡片底边裁到时间下方，去掉光晕区多余留白；仅底部收窄。
         mergedCard.setPadding(dp(18), dp(18), dp(18), dp(6));
 
+        mOutlineControls = new OutlineControls(this, root, isNight(), OutlineStyle.Target.CLOCK,
+                this::refreshOutlinePreview);
+        refreshOutlinePreview();
         root.addView(card());
         buildPaletteCard((LinearLayout) root.getChildAt(root.getChildCount() - 1));
 
@@ -927,7 +934,14 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     /** 写入/切页签/应用预设后立即重画预览钟（编辑即所见）。 */
+    private void refreshOutlinePreview() {
+        if (mPreviewClock != null && mOutlineControls != null) {
+            mPreviewClock.setOutlineStyle(mOutlineControls.style(), mLightMode);
+        }
+    }
+
     private void refreshPreview() {
+        refreshOutlinePreview();
         if (mPreviewClock != null) {
             // 取景框（t11）：单色页跟随编辑位，渐变页不显示；颜色随明暗页签
             mPreviewClock.setActiveDigit(mGradPage ? -1 : mSlotTarget);
@@ -2488,20 +2502,7 @@ public class AdvancedSettingsActivity extends Activity {
     // ==================================================================
 
     private LinearLayout card() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(18), dp(18), dp(18));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(24));
-        bg.setColor(isNight() ? 0xFF241D38 : 0xFFFFFFFF);
-        card.setBackground(bg);
-        card.setElevation(dp(3));
-        card.setClipToOutline(true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
-        card.setLayoutParams(lp);
-        return card;
+        return ColorSettingsStyle.card(this, isNight());
     }
 
     private TextView makeTab(String label) {

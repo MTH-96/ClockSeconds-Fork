@@ -86,6 +86,10 @@ public class GradientTextSpan extends CharacterStyle {
         mDirection = direction;
     }
 
+    int outlineFill(float fraction) {
+        return OutlineText.gradientFill(mColors, mDirection, fraction);
+    }
+
     @Override
     public void updateDrawState(TextPaint tp) {
         if (Boolean.TRUE.equals(IN_DRAW.get())) {

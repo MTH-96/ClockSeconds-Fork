@@ -26,6 +26,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -40,6 +41,7 @@ import java.util.Locale;
 import io.github.kelebao.colorosclockseconds.BatteryColors;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.HsvPickerView;
+import io.github.kelebao.colorosclockseconds.OutlineStyle;
 import io.github.kelebao.colorosclockseconds.R;
 
 /** Full-screen battery and notification appearance settings. */
@@ -68,6 +70,9 @@ public final class StatusColorSettingsActivity extends Activity {
     private SettingsPreviewClock preview;
     private SettingsPreviewClock iconsPreview;
     private LinearLayout previewSurface;
+    private TextView darkTab;
+    private TextView lightTab;
+    private OutlineControls outlineControls;
     private HsvPickerView colorPlane;
     private HsvPickerView hue;
 
@@ -90,50 +95,36 @@ public final class StatusColorSettingsActivity extends Activity {
         LinearLayout root = column();
         root.setBackgroundColor(night ? 0xFF151021 : 0xFFF3F0FA);
         root.setFocusableInTouchMode(true);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = button("‹");
-        back.setContentDescription(getString(R.string.settings_task_back));
-        back.setOnClickListener(v -> finish());
-        bar.addView(back, new LinearLayout.LayoutParams(dp(58), dp(54)));
-        TextView heading = label(getString(title), 22);
-        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        bar.addView(heading);
-        root.addView(bar);
-
-        RadioGroup backgrounds = new RadioGroup(this);
-        backgrounds.setOrientation(RadioGroup.HORIZONTAL);
-        backgrounds.setPadding(dp(16), 0, dp(16), 0);
-        int darkId = addChoice(backgrounds, R.string.settings_tab_dark);
-        int lightId = addChoice(backgrounds, R.string.settings_tab_light);
-        backgrounds.check(lightPreview ? lightId : darkId);
-        root.addView(backgrounds);
+        root.addView(buildHeader(title));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         LinearLayout content = column();
-        content.setPadding(dp(16), dp(4), dp(16), dp(16));
+        content.setPadding(dp(18), dp(6), dp(18), dp(22));
+        content.setClipChildren(false);
+        content.setClipToPadding(false);
+        scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         buildPreview(content);
+        outlineControls = new OutlineControls(this, content, night, batteryPage
+                ? OutlineStyle.Target.BATTERY : OutlineStyle.Target.NOTIFICATION, this::renderOutline);
         if (batteryPage) {
             buildBatteryControls(content, state);
             Button save = button(getString(R.string.settings_task_save));
+            ColorSettingsStyle.action(save, night, true);
             save.setOnClickListener(v -> saveBattery(save));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(56));
-            lp.setMargins(dp(16), 0, dp(16), dp(8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
+            lp.setMargins(dp(18), dp(4), dp(18), dp(10));
             root.addView(save, lp);
             refreshBattery();
         } else {
             buildNotificationControls(content);
             refreshNotification();
         }
-        backgrounds.setOnCheckedChangeListener((group, id) -> {
-            lightPreview = id == lightId;
-            if (batteryPage) refreshBattery();
-            else refreshNotification();
-        });
+        renderOutline();
         setContentView(root);
         installInsets(root);
         root.requestFocus();
@@ -176,6 +167,10 @@ public final class StatusColorSettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (outlineControls != null) {
+            outlineControls.reload();
+            renderOutline();
+        }
         if (!batteryPage && preview != null) {
             refreshNotification();
         }
@@ -199,9 +194,76 @@ public final class StatusColorSettingsActivity extends Activity {
         }
     }
 
+    private FrameLayout buildHeader(int title) {
+        FrameLayout header = new FrameLayout(this);
+        header.setBackground(ColorSettingsStyle.round(this, night ? 0xFF241D38 : Color.WHITE, 999));
+        header.setElevation(dp(2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(46));
+        lp.setMargins(dp(12), dp(6), dp(12), dp(4));
+        header.setLayoutParams(lp);
+        TextView text = label(getString(title), 16);
+        text.setGravity(Gravity.CENTER);
+        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        header.addView(text, new FrameLayout.LayoutParams(-1, -1));
+        TextView back = label("‹", 24);
+        back.setGravity(Gravity.CENTER);
+        back.setContentDescription(getString(R.string.settings_task_back));
+        back.setFocusable(true);
+        back.setOnClickListener(v -> finish());
+        header.addView(back, new FrameLayout.LayoutParams(dp(44), -1, Gravity.START));
+        View divider = new View(this);
+        divider.setBackgroundColor(night ? 0x22FFFFFF : 0xFFEDE8F6);
+        FrameLayout.LayoutParams dividerLp = new FrameLayout.LayoutParams(dp(1), -1, Gravity.START);
+        dividerLp.setMarginStart(dp(44));
+        header.addView(divider, dividerLp);
+        return header;
+    }
+
+    private void addBackgroundTabs(LinearLayout card) {
+        LinearLayout track = new LinearLayout(this);
+        track.setPadding(dp(3), dp(3), dp(3), dp(3));
+        track.setBackground(ColorSettingsStyle.round(this, night ? 0xFF2A2340 : 0xFFF1EDFB, 999));
+        darkTab = label(getString(R.string.settings_tab_dark), 13);
+        lightTab = label(getString(R.string.settings_tab_light), 13);
+        track.addView(darkTab, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        track.addView(lightTab, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        darkTab.setFocusable(true);
+        lightTab.setFocusable(true);
+        darkTab.setOnClickListener(v -> selectBackground(false));
+        lightTab.setOnClickListener(v -> selectBackground(true));
+        card.addView(track);
+        LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(-1, dp(1));
+        dividerLp.topMargin = dp(14);
+        dividerLp.bottomMargin = dp(10);
+        View divider = new View(this);
+        divider.setBackgroundColor(night ? 0x22FFFFFF : 0xFFF0EDF7);
+        card.addView(divider, dividerLp);
+        updateTabs();
+    }
+
+    private void selectBackground(boolean light) {
+        if (lightPreview == light) return;
+        lightPreview = light;
+        updateTabs();
+        renderOutline();
+        if (batteryPage) refreshBattery();
+        else refreshNotification();
+    }
+
+    private void updateTabs() {
+        ColorSettingsStyle.segment(darkTab, night, !lightPreview);
+        ColorSettingsStyle.segment(lightTab, night, lightPreview);
+    }
+
+    private void renderOutline() {
+        OutlineStyle style = outlineControls.style();
+        preview.setOutlineStyle(style, lightPreview);
+        if (iconsPreview != null) iconsPreview.setOutlineStyle(style, lightPreview);
+    }
+
     private void buildPreview(LinearLayout content) {
         LinearLayout card = card(content);
-        addHeading(card, R.string.settings_color_preview);
+        addBackgroundTabs(card);
 
         previewSurface = column();
         previewSurface.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -216,6 +278,8 @@ public final class StatusColorSettingsActivity extends Activity {
         previewSurface.addView(preview, new LinearLayout.LayoutParams(-1, dp(74)));
         if (batteryPage) {
             SeekBar simulate = new SeekBar(this);
+            simulate.setProgressTintList(ColorStateList.valueOf(ColorSettingsStyle.accent(night)));
+            simulate.setThumbTintList(ColorStateList.valueOf(ColorSettingsStyle.accent(night)));
             simulate.setMax(100);
             simulate.setProgress(percent);
             simulate.setContentDescription(getString(R.string.settings_battery_preview_level));
@@ -245,6 +309,7 @@ public final class StatusColorSettingsActivity extends Activity {
         addHeading(thresholdControls, R.string.settings_battery_color_thresholds);
         Switch adaptiveSwitch = new Switch(this);
         adaptiveSwitch.setText(R.string.settings_battery_adaptive);
+        styleSwitch(adaptiveSwitch);
         adaptiveSwitch.setChecked(adaptive);
         adaptiveSwitch.setMinHeight(dp(48));
         adaptiveSwitch.setOnCheckedChangeListener((button, checked) -> {
@@ -259,6 +324,7 @@ public final class StatusColorSettingsActivity extends Activity {
         watch(lowLimit, value -> renderBatteryPreview());
         watch(mediumLimit, value -> renderBatteryPreview());
 
+        addHeading(thresholdControls, R.string.settings_digit_palette);
         for (int i = 0; i < swatches.length; i++) {
             final int index = i;
             swatches[i] = button("");
@@ -266,7 +332,9 @@ public final class StatusColorSettingsActivity extends Activity {
                 range = index;
                 refreshBattery();
             });
-            thresholdControls.addView(swatches[i], new LinearLayout.LayoutParams(-1, dp(48)));
+            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-1, dp(44));
+            row.topMargin = dp(7);
+            thresholdControls.addView(swatches[i], row);
         }
         colorPlane = new HsvPickerView(this, HsvPickerView.MODE_SV);
         hue = new HsvPickerView(this, HsvPickerView.MODE_HUE);
@@ -278,8 +346,10 @@ public final class StatusColorSettingsActivity extends Activity {
         };
         colorPlane.setOnTouchListener(colorDrag);
         hue.setOnTouchListener(colorDrag);
-        thresholdControls.addView(colorPlane, new LinearLayout.LayoutParams(-1, dp(160)));
-        thresholdControls.addView(hue, new LinearLayout.LayoutParams(-1, dp(32)));
+        LinearLayout.LayoutParams planeLp = new LinearLayout.LayoutParams(-1, dp(146));
+        planeLp.topMargin = dp(12);
+        thresholdControls.addView(colorPlane, planeLp);
+        thresholdControls.addView(hue, new LinearLayout.LayoutParams(-1, dp(36)));
         hex = new EditText(this);
         hex.setSingleLine(true);
         hex.setHint("#RRGGBB");
@@ -347,8 +417,13 @@ public final class StatusColorSettingsActivity extends Activity {
             swatch.setText(getString(colorLabels[i]) + "  " + hex(tint));
             swatch.setSelected(range == i);
             swatch.setTypeface(Typeface.DEFAULT, range == i ? Typeface.BOLD : Typeface.NORMAL);
-            swatch.setBackgroundTintList(ColorStateList.valueOf(tint));
-            swatch.setTextColor(contrastText(tint));
+            ColorSettingsStyle.action(swatch, night, range == i);
+            GradientDrawable dot = round(tint, 999);
+            dot.setBounds(0, 0, dp(19), dp(19));
+            dot.setStroke(dp(1), range == i ? Color.WHITE : ColorSettingsStyle.accent(night));
+            swatch.setCompoundDrawablesRelative(dot, null, null, null);
+            swatch.setCompoundDrawablePadding(dp(6));
+            swatch.setPaddingRelative(dp(14), 0, dp(14), 0);
         }
     }
 
@@ -421,18 +496,21 @@ public final class StatusColorSettingsActivity extends Activity {
 
         LinearLayout colors = card(content);
         addHeading(colors, R.string.settings_notification_shared_palette);
-        colors.addView(label(getString(R.string.settings_notification_shared_palette_desc), 13));
+        TextView description = label(getString(R.string.settings_notification_shared_palette_desc), 13);
+        description.setTextColor(ColorSettingsStyle.muted(night));
+        colors.addView(description);
         Button digits = button(getString(R.string.settings_advanced_mono_title));
         digits.setOnClickListener(v -> openClockPalette(AdvancedSettingsActivity.PAGE_MONO));
-        colors.addView(digits);
+        addAction(colors, digits);
         Button gradient = button(getString(R.string.settings_advanced_grad_title));
         gradient.setOnClickListener(v -> openClockPalette(AdvancedSettingsActivity.PAGE_GRAD));
-        colors.addView(gradient);
+        addAction(colors, gradient);
     }
 
     private Switch addSwitch(LinearLayout parent, int title, boolean checked, String key, String action) {
         Switch control = new Switch(this);
         control.setText(title);
+        styleSwitch(control);
         control.setChecked(checked);
         control.setMinHeight(dp(58));
         control.setOnClickListener(v -> {
@@ -546,7 +624,7 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private int setPreviewBackground() {
-        previewSurface.setBackground(round(lightPreview ? 0xFFFAF8FF : 0xFF21172F, 16));
+        previewSurface.setBackground(ColorSettingsStyle.previewGlow(this, lightPreview));
         return lightPreview ? 0xFF1D142B : 0xFFF6F0FF;
     }
 
@@ -571,7 +649,9 @@ public final class StatusColorSettingsActivity extends Activity {
         RadioButton button = new RadioButton(this);
         button.setId(View.generateViewId());
         button.setText(title);
-        button.setMinHeight(dp(44));
+        button.setTextColor(ColorSettingsStyle.text(night));
+        button.setButtonTintList(ColorStateList.valueOf(ColorSettingsStyle.accent(night)));
+        button.setMinHeight(dp(46));
         parent.addView(button);
         return button.getId();
     }
@@ -583,13 +663,25 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private LinearLayout card(LinearLayout parent) {
-        LinearLayout card = column();
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(round(night ? 0xFF241D38 : Color.WHITE, 20));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(12);
-        parent.addView(card, lp);
+        LinearLayout card = ColorSettingsStyle.card(this, night);
+        parent.addView(card);
         return card;
+    }
+
+    private void addAction(LinearLayout parent, Button button) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(10);
+        button.setMinHeight(dp(44));
+        parent.addView(button, lp);
+    }
+
+    private void styleSwitch(Switch control) {
+        control.setTextColor(ColorSettingsStyle.text(night));
+        control.setThumbTintList(new ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{ColorSettingsStyle.accent(night), 0xFFB8ADC9}));
+        control.setTrackTintList(ColorStateList.valueOf(night ? 0xFF5F4D83 : 0xFFDED4F5));
+        control.setSwitchPadding(dp(10));
     }
 
     private LinearLayout column() {
@@ -601,7 +693,9 @@ public final class StatusColorSettingsActivity extends Activity {
     private SettingsPreviewClock previewText(int size) {
         SettingsPreviewClock text = new SettingsPreviewClock(this);
         text.setTextSize(size);
-        text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        text.getPaint().setFakeBoldText(true);
+        text.setFontFeatureSettings("tnum");
         text.setGravity(Gravity.CENTER);
         return text;
     }
@@ -610,14 +704,14 @@ public final class StatusColorSettingsActivity extends Activity {
         TextView text = new TextView(this);
         text.setText(title);
         text.setTextSize(size);
-        text.setTextColor(night ? 0xFFF4EDFF : 0xFF211634);
+        text.setTextColor(ColorSettingsStyle.text(night));
         return text;
     }
 
     private Button button(String title) {
         Button button = new Button(this);
         button.setText(title);
-        button.setAllCaps(false);
+        ColorSettingsStyle.action(button, night, false);
         return button;
     }
 
@@ -626,10 +720,6 @@ public final class StatusColorSettingsActivity extends Activity {
         bg.setColor(color);
         bg.setCornerRadius(dp(radius));
         return bg;
-    }
-
-    private static int contrastText(int color) {
-        return ClockSecondsConfig.relativeLuminance(color) > 0.18f ? Color.BLACK : Color.WHITE;
     }
 
     private static String hex(int color) {
