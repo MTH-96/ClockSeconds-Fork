@@ -39,13 +39,17 @@ public record BatteryColors(int mode, int lowThrough, int mediumThrough,
             return 0;
         }
         boolean light = adaptive && lightBackground;
-        if (percent <= lowThrough) {
-            return light ? lightLowColor : lowColor;
-        }
-        if (percent <= mediumThrough) {
-            return light ? lightMediumColor : mediumColor;
-        }
-        return light ? lightHighColor : highColor;
+        return switch (rangeAt(percent)) {
+            case 0 -> light ? lightLowColor : lowColor;
+            case 1 -> light ? lightMediumColor : mediumColor;
+            default -> light ? lightHighColor : highColor;
+        };
+    }
+
+    public int rangeAt(int percent) {
+        if (percent <= lowThrough) return 0;
+        if (percent <= mediumThrough) return 1;
+        return 2;
     }
 
     public String encode() {

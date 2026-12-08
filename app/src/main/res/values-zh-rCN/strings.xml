@@ -294,4 +294,23 @@
     <string name="settings_outline_black">黑色</string>
     <string name="settings_outline_white">白色</string>
     <string name="settings_outline_custom">深浅自定义</string>
+    <string name="settings_outline_size">描边大小 · %1$s</string>
+    <string name="settings_outline_small">小 · 1 px</string>
+    <string name="settings_outline_medium">中 · 2 px</string>
+    <string name="settings_outline_large">大 · 3 px</string>
+    <string name="settings_palette_bank">配色仓库</string>
+    <string name="settings_palette_bank_edit">管理备用配色</string>
+    <string name="settings_palette_bank_status">深底 %1$s · 浅底 %2$s</string>
+    <string name="settings_palette_original">原配色</string>
+    <string name="settings_palette_slot_dark">深%1$d</string>
+    <string name="settings_palette_slot_light">浅%1$d</string>
+    <string name="settings_palette_use">使用这组</string>
+    <string name="settings_palette_builtins">内建搭配</string>
+    <string name="settings_palette_random">随机搭配</string>
+    <string name="settings_palette_glacier">冰川青蓝</string>
+    <string name="settings_palette_orchid">兰紫琥珀</string>
+    <string name="settings_palette_twilight">暮蓝紫雾</string>
+    <string name="settings_palette_sunset">峡谷夕照</string>
+    <string name="settings_palette_forest">松雾浅金</string>
+    <string name="settings_palette_aurora">蓝紫极光</string>
 </resources>

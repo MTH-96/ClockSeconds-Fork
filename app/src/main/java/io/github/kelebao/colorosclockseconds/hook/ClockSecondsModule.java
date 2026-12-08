@@ -69,6 +69,7 @@ import io.github.kelebao.colorosclockseconds.ColonLiftSpan;
 import io.github.kelebao.colorosclockseconds.GradientTextSpan;
 import io.github.kelebao.colorosclockseconds.OutlineStyle;
 import io.github.kelebao.colorosclockseconds.OutlineText;
+import io.github.kelebao.colorosclockseconds.PaletteBank;
 
 /**
  * 状态栏时钟显秒模块（legacy Xposed API，参考 {@code io.github.betterclock} 的稳妥范式）。
@@ -276,6 +277,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** 设置页开关的模块侧缓存（默认关闭；广播 / 首次 reload 时同步）。 */
     private static volatile boolean sStatusIconGradientOn;
     private static volatile BatteryColors sBatteryColors = BatteryColors.DEFAULT;
+    private static final RuntimePalette CLOCK_PALETTES = new RuntimePalette(PaletteBank.Target.CLOCK);
+    private static final RuntimePalette BATTERY_PALETTES = new RuntimePalette(PaletteBank.Target.BATTERY);
+    private static final RuntimePalette ICON_PALETTES = new RuntimePalette(PaletteBank.Target.ICONS);
+    private static final Set<Class<?>> PALETTE_CALLBACK_CLASSES = new HashSet<>();
+    private static volatile WeakReference<TextView> sPaletteSceneClock = new WeakReference<>(null);
     private static volatile OutlineStyle sClockOutline = OutlineStyle.DEFAULT;
     private static volatile OutlineStyle sBatteryOutline = OutlineStyle.DEFAULT;
     private static volatile OutlineStyle sNotificationOutline = OutlineStyle.DEFAULT;
@@ -687,14 +693,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     }
                                 }
                                 BatteryColors batteryColors = sBatteryColors;
-                                if (view == sClockView && backgroundChanged
-                                        && batteryColors.mode() == BatteryColors.THRESHOLDS
-                                        && batteryColors.adaptive()) {
-                                    sStatusIconForceRepaint = true;
-                                    scheduleStatusIconRefresh(50L);
+                                if (view == sClockView && backgroundChanged) {
+                                    if (BATTERY_PALETTES.enabled() || ICON_PALETTES.enabled()) {
+                                        updateIconPaletteVisibility(view);
+                                    } else if (batteryColors.mode() == BatteryColors.THRESHOLDS
+                                            && batteryColors.adaptive()) {
+                                        sStatusIconForceRepaint = true;
+                                        scheduleStatusIconRefresh(50L);
+                                    }
                                 }
                                 if (sMarkOn || (sHourColorOn
-                                        && (sGradientOn || (sAdaptiveColor && backgroundChanged)))) {
+                                        && (sGradientOn || (sAdaptiveColor && backgroundChanged)))
+                                        || (CLOCK_PALETTES.enabled() && backgroundChanged)) {
                                     rebuildStatusBarClock(view, true);
                                 }
                             }
@@ -1012,6 +1022,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 return;
             }
         }
+        installPaletteColorCallback(view);
 
         ensureStateLoaded(view);
 
@@ -4196,6 +4207,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static int gradientRawStart(int[] colors, int systemTextColor, TextView view) {
+        PaletteBank.Palette palette = clockPalette(view, systemTextColor);
+        if (palette != null) return palette.at(0);
         boolean useLight = useLightPalette(systemTextColor, view);
         int start = ClockSecondsConfig.resolvePaletteColor(sGradientStart, sGradStartLight, useLight);
         return start == ClockSecondsConfig.GRADIENT_COLOR_AUTO
@@ -4207,6 +4220,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static int gradientRawEnd(int[] colors, int systemTextColor, TextView view) {
+        PaletteBank.Palette palette = clockPalette(view, systemTextColor);
+        if (palette != null) return palette.at(palette.size() - 1);
         boolean useLight = useLightPalette(systemTextColor, view);
         int end = ClockSecondsConfig.resolvePaletteColor(sGradientEnd, sGradEndLight, useLight);
         int last = colors.length - 1;
@@ -4221,6 +4236,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static int[] gradientStops(int startColor, int endColor,
                                        int systemTextColor, TextView view) {
+        PaletteBank.Palette palette = clockPalette(view, systemTextColor);
+        if (palette != null) return palette.toArray();
         // U-20261125 vc447: scheme B only corrected the two endpoints before; the shader's
         // interpolated middle colours were never adapted, so on clashing pages the middle
         // digits / icon row stayed pale. Densely sample the whole band and adapt EVERY stop.
@@ -4344,7 +4361,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         int[] colors = digitColors(view);
         int systemTextColor = view.getCurrentTextColor();
-        boolean useLight = useLightPalette(systemTextColor, view);
+        PaletteBank.Palette palette = clockPalette(view, systemTextColor);
+        boolean useLight = palette == null && useLightPalette(systemTextColor, view);
         int[] starts = new int[sb.length()];
         int n = 0;
         // 前缀到 timeStart 为止、后缀从 timeEnd 起，都不参与逐位上色。
@@ -4362,7 +4380,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (slot < 0 || slot >= colors.length) {
                 continue;
             }
-            int color = effectiveSlotColor(slot, colors[slot], useLight);
+            int color = palette == null ? effectiveSlotColor(slot, colors[slot], useLight) : palette.at(slot);
             // 先移除这一位上的外来前景色 Span（OplusClockExImpl 的 RedOne / 本体色、主题模块塞进来的色、
             // 以及上一轮自己加的），否则两个 ForegroundColorSpan 重叠时会互相压制，我们的颜色不生效。
             // 注意：这一步必须在「跟随系统」判断之前做 —— 别的模块会给某些位加一个**透明色 (#0)**
@@ -4375,7 +4393,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
                 continue;   // 该位跟随系统，去掉外来着色后交给系统文字色
             }
-            int adapted = ClockSecondsConfig.renderDigitColor(color, systemTextColor, sAdaptiveColor);
+            int adapted = palette == null
+                    ? ClockSecondsConfig.renderDigitColor(color, systemTextColor, sAdaptiveColor) : color;
             sb.setSpan(new ForegroundColorSpan(adapted), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             starts[n++] = i;
         }
@@ -4652,6 +4671,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sClockOutline = OutlineStyle.read(ctx.getContentResolver(), OutlineStyle.Target.CLOCK);
             sBatteryOutline = OutlineStyle.read(ctx.getContentResolver(), OutlineStyle.Target.BATTERY);
             sNotificationOutline = OutlineStyle.read(ctx.getContentResolver(), OutlineStyle.Target.NOTIFICATION);
+            for (PaletteBank.Target target : PaletteBank.Target.values()) {
+                runtimePalette(target).replace(PaletteBank.read(ctx.getContentResolver(), target));
+            }
             if (hasStatusIconTint()) startStatusIconTicker(); else stopStatusIconTicker();
             // vc373：小时颜色总开关同批缓存，掉色判定用（渲染路径零 binder）。
             sHourColorOn = ClockSecondsConfig.isHourColorEnabled(ctx.getContentResolver());
@@ -5038,9 +5060,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static boolean needsDigitColor(TextView view) {
         try {
-            if (view == null || !sHourColorOn || !hourColorEnabled(view)) {
-                return false;
-            }
+            if (view == null) return false;
+            if (clockPalette(view, view.getCurrentTextColor()) != null) return true;
+            if (!sHourColorOn || !hourColorEnabled(view)) return false;
             if (sGradientOn) {
                 return true;
             }
@@ -5060,6 +5082,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 缓存口径的诊断开关（视图尚未缓存时用，避免误报）。 */
     private static boolean needsColorCached() {
+        if (CLOCK_PALETTES.enabled()) return true;
         if (!sHourColorOn) {
             return false;
         }
@@ -5302,6 +5325,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 颜色总开关（默认启用）；读取失败按启用处理，保持原有观感。 */
     private static boolean hourColorEnabled(TextView view) {
+        if (view != null && clockPalette(view, view.getCurrentTextColor()) != null) return true;
         try {
             return ClockSecondsConfig.isHourColorEnabled(view.getContext().getContentResolver());
         } catch (Throwable t) {
@@ -7150,6 +7174,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 filter.addAction(ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_BATTERY_COLORS);
                 filter.addAction(OutlineStyle.ACTION_SET);
+                filter.addAction(PaletteBank.ACTION_SET);
         filter.addAction(ClockSecondsConfig.ACTION_SET_CLOCK_BOLD);
         filter.addAction(ClockSecondsConfig.ACTION_SET_TASKS);
         filter.addAction(ClockSecondsConfig.ACTION_SET_TOAST_TEXT);
@@ -7349,6 +7374,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 } else {
                                     reloadDigitColors(ctx);
                                     refreshClockNow();
+                                }
+                            } else if (PaletteBank.ACTION_SET.equals(action)) {
+                                PaletteBank.Target target = PaletteBank.Target.fromKey(
+                                        intent.getStringExtra(PaletteBank.EXTRA_TARGET));
+                                if (target != null) {
+                                    PaletteBank bank = PaletteBank.decode(target,
+                                            intent.getStringExtra(ClockSecondsConfig.EXTRA_COLORS));
+                                    if (Settings.Secure.putString(cr, target.key, bank.encode())) {
+                                        applyPaletteBank(ctx, bank);
+                                    }
                                 }
                             } else if (OutlineStyle.ACTION_SET.equals(action)) {
                                 OutlineStyle.Target target = OutlineStyle.Target.fromKey(
@@ -7672,8 +7707,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             public void onChange(boolean selfChange, android.net.Uri uri) {
                                 try {
                                     String key = uri != null ? uri.getLastPathSegment() : null;
+                                    PaletteBank.Target palette = PaletteBank.Target.fromKey(key);
                                     OutlineStyle.Target outline = OutlineStyle.Target.fromKey(key);
-                                    if (outline != null) {
+                                    if (palette != null) {
+                                        applyPaletteBank(context, PaletteBank.read(ocr, palette));
+                                    } else if (outline != null) {
                                         applyOutline(outline, OutlineStyle.read(ocr, outline));
                                     } else if (ClockSecondsConfig.MODULE_SECONDS_KEY.equals(key)) {
                                         boolean en = ClockSecondsConfig.isEnabled(ocr);
@@ -7708,6 +7746,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 }
                             }
                         };
+                        for (PaletteBank.Target target : PaletteBank.Target.values()) {
+                            ocr.registerContentObserver(Settings.Secure.getUriFor(target.key),
+                                    false, sSecureObserver);
+                        }
                         for (OutlineStyle.Target target : OutlineStyle.Target.values()) {
                             ocr.registerContentObserver(Settings.Secure.getUriFor(target.key),
                                     false, sSecureObserver);
@@ -7839,7 +7881,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // ==================================================================
 
     private static boolean hasStatusIconTint() {
-        return sStatusIconGradientOn || sBatteryColors.mode() != BatteryColors.NATIVE;
+        return sStatusIconGradientOn || sBatteryColors.mode() != BatteryColors.NATIVE
+                || statusPalette(BATTERY_PALETTES) != null || statusPalette(ICON_PALETTES) != null;
     }
 
     private static void refreshBatteryState(Context context) {
@@ -8052,6 +8095,136 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         && (STATUS_ICON_ROW_MEMBERS.contains(view) || isShadeSystemRowChild(view)));
     }
 
+    private static RuntimePalette runtimePalette(PaletteBank.Target target) {
+        return switch (target) {
+            case CLOCK -> CLOCK_PALETTES;
+            case BATTERY -> BATTERY_PALETTES;
+            case ICONS -> ICON_PALETTES;
+        };
+    }
+
+    private static PaletteBank.Palette clockPalette(TextView view, int systemTextColor) {
+        return CLOCK_PALETTES.colors(systemTextColor, view != null && view == sPaletteSceneClock.get());
+    }
+
+    private static PaletteBank.Palette statusPalette(RuntimePalette palette) {
+        if (!palette.enabled()) return null;
+        TextView clock = sClockView;
+        return palette.colors(systemOutlineTextColor(Color.WHITE),
+                clock != null && clock == sPaletteSceneClock.get());
+    }
+
+    private static void installPaletteColorCallback(TextView view) {
+        for (Class<?> cls = view.getClass(); cls != null && cls != TextView.class;
+                cls = cls.getSuperclass()) {
+            synchronized (PALETTE_CALLBACK_CLASSES) {
+                if (!PALETTE_CALLBACK_CLASSES.add(cls)) return;
+            }
+            try {
+                XposedBridge.hookAllMethods(cls, "onDarkChanged", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (param.hasThrowable() || sSelfDisabled
+                                || !(param.thisObject instanceof TextView clock)
+                                || clock != sClockView || (!CLOCK_PALETTES.enabled()
+                                && !BATTERY_PALETTES.enabled() && !ICON_PALETTES.enabled())) return;
+                        try {
+                            refreshPaletteScene(clock);
+                        } catch (Throwable ignored) {
+                            // The vendor callback has already applied its native tint.
+                        }
+                    }
+                });
+            } catch (Throwable ignored) {
+                // This clock class need not implement the platform dark receiver.
+            }
+        }
+    }
+
+    private static void refreshPaletteScene(TextView clock) {
+        if (sPaletteSceneClock.get() != clock) {
+            sPaletteSceneClock = new WeakReference<>(clock);
+            CLOCK_PALETTES.clearScene();
+            BATTERY_PALETTES.clearScene();
+            ICON_PALETTES.clearScene();
+        }
+        int systemTextColor = clock.getCurrentTextColor();
+        if (CLOCK_PALETTES.enabled() && CLOCK_PALETTES.resolve(systemTextColor, opaqueBackdrop(clock))) {
+            refreshClockNow();
+            clock.invalidate();
+        }
+        boolean batteryChanged = BATTERY_PALETTES.enabled()
+                && BATTERY_PALETTES.resolve(systemTextColor, iconBackdrop(true));
+        boolean iconsChanged = ICON_PALETTES.enabled()
+                && ICON_PALETTES.resolve(systemTextColor, iconBackdrop(false));
+        if (batteryChanged || iconsChanged) {
+            sStatusIconForceRepaint = true;
+            scheduleStatusIconRefresh(50L);
+        }
+    }
+
+    private static Integer iconBackdrop(boolean battery) {
+        Integer common = null;
+        for (View icon : sStatusIconPaintedMembers) {
+            if (!icon.isShown() || isStatusBatteryComponent(icon) != battery) continue;
+            Integer color = opaqueBackdrop(icon);
+            if (color == null || (common != null && !common.equals(color))) return null;
+            common = color;
+        }
+        return common;
+    }
+
+    // Only use a solid backing layer the view can identify. Transparent bars need no sampling.
+    private static Integer opaqueBackdrop(View view) {
+        for (int depth = 0; depth < 7 && view != null; depth++) {
+            if (!view.isAttachedToWindow() || view.getAlpha() != 1f) return null;
+            android.graphics.drawable.Drawable drawable = view.getBackground();
+            if (drawable instanceof android.graphics.drawable.ColorDrawable solid) {
+                if (solid.getAlpha() != 0) {
+                    return solid.getAlpha() == 255 && Color.alpha(solid.getColor()) == 255
+                            && solid.getColorFilter() == null ? solid.getColor() : null;
+                }
+            } else if (drawable != null) {
+                return null;
+            }
+            view = view.getParent() instanceof View parent ? parent : null;
+        }
+        return null;
+    }
+
+    private static void updateIconPaletteVisibility(TextView clock) {
+        if (hasStatusIconTint()) {
+            sStatusIconForceRepaint = true;
+            scheduleStatusIconRefresh(50L);
+            startStatusIconTicker();
+        } else {
+            clock.post(() -> {
+                if (hasStatusIconTint()) return;
+                List<View> previousIcons = new ArrayList<>(sStatusIconPaintedMembers);
+                stopStatusIconTicker();
+                restoreStatusIconTints(clock.getContext());
+                repaintPaintedStatusIconRow(clock, previousIcons, "palette-original");
+            });
+        }
+    }
+
+    private static void applyPaletteBank(Context context, PaletteBank bank) {
+        RuntimePalette runtime = runtimePalette(bank.target());
+        boolean wasEnabled = runtime.enabled();
+        if (!runtime.replace(bank) || (!wasEnabled && !runtime.enabled())) return;
+        if (bank.target() == PaletteBank.Target.CLOCK) refreshClockNow();
+        List<View> previousIcons = new ArrayList<>(sStatusIconPaintedMembers);
+        if (hasStatusIconTint()) {
+            sStatusIconForceRepaint = true;
+            applyStatusIconGradient(context);
+            startStatusIconTicker();
+        } else {
+            stopStatusIconTicker();
+            restoreStatusIconTints(context);
+        }
+        repaintPaintedStatusIconRow(sClockView, previousIcons, "palette-bank");
+    }
+
     private static void applyOutline(OutlineStyle.Target target, OutlineStyle style) {
         OutlineStyle previous;
         switch (target) {
@@ -8124,12 +8297,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 if (!batteryOutline.enabled()) return;
                 style = batteryOutline;
                 BatteryColors colors = sBatteryColors;
-                tint = switch (colors.mode()) {
+                tint = statusPalette(BATTERY_PALETTES) != null ? batteryThresholdTint(colors) : switch (colors.mode()) {
                     case BatteryColors.THRESHOLDS -> batteryThresholdTint(colors);
                     case BatteryColors.GRADIENT -> sampleStatusIconColor(view);
                     default -> 0;
                 };
             } else if (notificationOutline.enabled() && !sStatusIconGradientOn
+                    && statusPalette(ICON_PALETTES) == null
                     && (STATUS_ICON_ROW_MEMBERS.contains(view)
                     || (isShadeSystemRowChild(view) && !isNotificationIcon(view)))) {
                 style = notificationOutline;
@@ -8145,19 +8319,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             OUTLINE_TEXT.put(view, renderer);
             OUTLINED_VIEWS.add(view);
         }
-        renderer.draw(canvas, view, style, light, tint, time, false);
+        renderer.draw(canvas, view, style, light, tint, time);
     }
 
     private static void tintBatteryTextForDraw(XC_MethodHook.MethodHookParam param, TextView view) {
         BatteryColors colors = sBatteryColors;
-        if (colors.mode() == BatteryColors.NATIVE || !view.isAttachedToWindow()
+        boolean usePalette = statusPalette(BATTERY_PALETTES) != null;
+        if ((!usePalette && colors.mode() == BatteryColors.NATIVE) || !view.isAttachedToWindow()
                 || Boolean.TRUE.equals(STATUS_ICON_DRAW_BYPASS.get())
                 || !(param.args[0] instanceof Canvas canvas)
                 || !isDrawableBatteryText(view)) {
             return;
         }
         BATTERY_TEXT_DRAWS.add(view);
-        int tint = colors.mode() == BatteryColors.THRESHOLDS
+        int tint = usePalette || colors.mode() == BatteryColors.THRESHOLDS
                 ? batteryThresholdTint(colors) : sampleStatusIconColor(view);
         if (tint == 0) {
             return;
@@ -8169,6 +8344,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static int batteryThresholdTint(BatteryColors colors) {
+        PaletteBank.Palette palette = statusPalette(BATTERY_PALETTES);
+        if (palette != null) {
+            return sBatteryPercent < 0 || sBatteryPercent > 100 ? 0 : palette.at(colors.rangeAt(sBatteryPercent));
+        }
         int systemTextColor = systemOutlineTextColor(Color.WHITE);
         return colors.colorAt(sBatteryPercent,
                 colors.adaptive() && ClockSecondsConfig.isLightStatusBarBackground(systemTextColor));
@@ -8249,12 +8428,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static void clearStaleStatusIconTint(View v, boolean notification) {
         boolean had = STATUS_ICON_DRAW_COLORS.remove(v) != null
                 || STATUS_ICON_TINTED.contains(v)
+                || STATUS_ICON_ORIG_TEXT_COLORS.containsKey(v)
                 || ORIG_STATUS_COLOR_FILTERS.containsKey(v);
         if (!had) return;
         if (notification) sStatusIconNotifTinted++;
         STATUS_ICON_TINTED.remove(v);
         if (v instanceof TextView) {
-            Integer orig = STATUS_ICON_ORIG_TEXT_COLORS.get(v);
+            Integer orig = STATUS_ICON_ORIG_TEXT_COLORS.remove(v);
             if (orig != null) ((TextView) v).setTextColor(orig.intValue());
         }
         restoreStatusIconColorFilter(v);
@@ -8282,6 +8462,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         final byte[] alpha;
         Bitmap bitmap;
         int color;
+        int radius;
         boolean hasEdge;
 
         IconOutlineBitmap(int width, int height) {
@@ -8290,8 +8471,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             this.alpha = new byte[width * height];
         }
 
-        Bitmap update(int[] pixels, int nextColor) {
-            boolean changed = color != nextColor;
+        Bitmap update(int[] pixels, int nextColor, int nextRadius) {
+            boolean changed = color != nextColor || radius != nextRadius;
             for (int i = 0; i < alpha.length; i++) {
                 byte value = (byte) (pixels[i] >>> 24);
                 if (alpha[i] != value) {
@@ -8301,12 +8482,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             if (changed) {
                 color = nextColor;
+                radius = nextRadius;
                 int[] outline = OUTLINE_PIXELS.get();
                 if (outline == null || outline.length < alpha.length) {
                     outline = new int[alpha.length];
                     OUTLINE_PIXELS.set(outline);
                 }
-                hasEdge = StatusOutlineMask.stroke(pixels, outline, width, height, color);
+                hasEdge = StatusOutlineMask.stroke(pixels, outline, width, height, color, radius);
                 if (hasEdge) {
                     if (bitmap == null) bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
                     bitmap.setPixels(outline, 0, width, 0, 0, width, height);
@@ -8327,7 +8509,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             OUTLINE_BITMAPS.put(view, cached);
             OUTLINED_VIEWS.add(view);
         }
-        return cached.update(pixels, color);
+        return cached.update(pixels, color, style.radius());
     }
 
     private static Bitmap outlineSource(View view, int width, int height) {
@@ -8384,11 +8566,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             boolean battery = isStatusBatteryComponent(v);
             BatteryColors batteryColors = sBatteryColors;
-            boolean threshold = battery && batteryColors.mode() == BatteryColors.THRESHOLDS;
+            boolean threshold = battery && (batteryColors.mode() == BatteryColors.THRESHOLDS
+                    || statusPalette(BATTERY_PALETTES) != null);
             int thresholdColor = threshold ? batteryThresholdTint(batteryColors) : 0;
-            boolean tint = battery ? batteryColors.mode() != BatteryColors.NATIVE
+            PaletteBank.Palette iconPalette = battery ? null : statusPalette(ICON_PALETTES);
+            int iconColor = iconPalette == null ? 0 : iconPaletteColor(iconPalette, loc[0] + w / 2);
+            boolean tint = battery ? (threshold || batteryColors.mode() != BatteryColors.NATIVE)
                     && !(v instanceof TextView) && (!threshold || thresholdColor != 0)
-                    : sStatusIconGradientOn;
+                    : sStatusIconGradientOn || iconPalette != null;
             boolean useOutline = batteryOutline.enabled() || notificationOutline.enabled();
             boolean embeddedNumber = battery && useOutline && !isChargeBoltIconView(v);
             OutlineStyle outline = embeddedNumber ? batteryOutline : notificationOutline;
@@ -8449,7 +8634,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
                 }
                 if (mappedColor == null && tint) {
-                    int sampled = threshold ? thresholdColor : sampleStatusIconColor(v);
+                    int sampled = threshold ? thresholdColor
+                            : iconColor != 0 ? iconColor : sampleStatusIconColor(v);
                     if (sampled != 0) {
                         STATUS_ICON_DRAW_COLORS.put(v, sampled);
                         mappedColor = sampled;
@@ -8470,7 +8656,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
             int[] stops = STATUS_ICON_GRAD_STOPS;
-            if (!threshold && (stops == null || STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0)) {
+            if (!threshold && iconPalette == null
+                    && (stops == null || STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0)) {
                 if (!outlineIcon) return;
                 tint = false;
             }
@@ -8525,7 +8712,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 return;
             }
             Bitmap edge = outlineIcon && !embeddedNumber
-                    ? statusOutlineBitmap(v, pix, w, h, outline, mappedColor == null ? 0 : mappedColor)
+                    ? statusOutlineBitmap(v, pix, w, h, outline,
+                            iconColor != 0 ? iconColor : mappedColor == null ? 0 : mappedColor)
                     : null;
             // vc590: ColorOS 的电池本体/充电闪电位图自带半透明填充，直接铺整排渐变再过 DST_IN，
             // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
@@ -8555,7 +8743,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             tinted.eraseColor(0);
             Canvas tc = new Canvas(tinted);
             float periodW = STATUS_ICON_GRAD_PERIOD;
-            android.graphics.Shader sh = threshold ? null : statusIconGradientShader(stops,
+            android.graphics.Shader sh = threshold || iconPalette != null ? null : statusIconGradientShader(stops,
                     STATUS_ICON_GRAD_DIR,
                     STATUS_ICON_GRAD_LEFT - loc[0], statusIconBandOffsetY(loc[1], h),
                     periodW > 0f ? periodW : STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
@@ -8576,7 +8764,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             } else {
                 android.graphics.Paint solid = SIC_SOLID_PAINT.get();
                 solid.setColorFilter(new PorterDuffColorFilter(
-                        threshold ? thresholdColor : mappedColor, PorterDuff.Mode.SRC_IN));
+                        threshold ? thresholdColor : iconColor != 0 ? iconColor : mappedColor,
+                        PorterDuff.Mode.SRC_IN));
                 tc.drawBitmap(icon, 0f, 0f, solid);
             }
             if (edge != null && !embeddedNumber) canvas.drawBitmap(edge, 0f, 0f, null);
@@ -9052,7 +9241,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static void noteNewStatusIcon(View v) {
         try {
-            if (isStatusBatteryComponent(v) || !sStatusIconGradientOn) {
+            PaletteBank.Palette palette = statusPalette(ICON_PALETTES);
+            if (isStatusBatteryComponent(v) || (!sStatusIconGradientOn && palette == null)) {
                 return;
             }
             if (!isShadeSystemRowChild(v) && isNotificationIcon(v)) {
@@ -9109,7 +9299,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sStatusIconNewHits++;
             scheduleStatusIconRefresh(200L);
             // vc418: colour the brand-new View on its very first frame using the cached band.
-            int sampled = sampleStatusIconColor(v);
+            int sampled = palette == null ? sampleStatusIconColor(v)
+                    : iconPaletteColor(palette, loc[0] + w / 2);
             if (sampled != 0) {
                 int color = visibleStatusIconColor(sampled);
                 STATUS_ICON_DRAW_COLORS.put(v, color);
@@ -9120,6 +9311,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** vc418: sample the cached gradient band at this View centre. */
+    private static int iconPaletteColor(PaletteBank.Palette palette, int centerX) {
+        float position = STATUS_ICON_GRAD_W <= 0
+                ? 0.5f : (centerX - STATUS_ICON_GRAD_LEFT) / (float) STATUS_ICON_GRAD_W;
+        return palette.sample(position);
+    }
+
     private static int sampleStatusIconColor(View v) {
         try {
             if (v == null || STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0) return 0;
@@ -9328,7 +9525,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
     private static void applyStatusIconGradient(Context ctx) {
-        if (sBatteryColors.mode() != BatteryColors.NATIVE) {
+        if (!sStatusIconGradientOn && statusPalette(ICON_PALETTES) == null) {
+            for (View text : new ArrayList<>(STATUS_ICON_ORIG_TEXT_COLORS.keySet())) {
+                clearStaleStatusIconTint(text, false);
+            }
+            for (View image : new ArrayList<>(ORIG_STATUS_COLOR_FILTERS.keySet())) {
+                clearStaleStatusIconTint(image, false);
+            }
+        }
+        if (sBatteryColors.mode() != BatteryColors.NATIVE || BATTERY_PALETTES.enabled()) {
             refreshBatteryState(ctx);
         }
         TextView clock = sClockView;
@@ -9472,7 +9677,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 ctx.getContentResolver(), Color.WHITE);
         int[] stops;
         int start, end;
-        if (sGradientOn) {
+        PaletteBank.Palette inherited = clockPalette(clock, sysText);
+        if (inherited != null) {
+            start = inherited.at(sGradientOn ? 0 : inherited.size() - 1);
+            end = inherited.at(sGradientOn ? inherited.size() - 1 : 0);
+            stops = sGradientOn ? inherited.toArray() : new int[]{start, end};
+        } else if (sGradientOn) {
             int rawStart = gradientRawStart(colors, sysText, clock);
             int rawEnd = gradientRawEnd(colors, sysText, clock);
             stops = gradientStops(rawStart, rawEnd, sysText, clock);
@@ -9554,7 +9764,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             for (View v : icons) {
                 boolean battery = isStatusBatteryComponent(v);
                 BatteryColors batteryColors = sBatteryColors;
-                if (battery ? batteryColors.mode() == BatteryColors.NATIVE : !sStatusIconGradientOn) {
+                PaletteBank.Palette batteryPalette = battery ? statusPalette(BATTERY_PALETTES) : null;
+                PaletteBank.Palette iconPalette = battery ? null : statusPalette(ICON_PALETTES);
+                if (battery ? batteryColors.mode() == BatteryColors.NATIVE && batteryPalette == null
+                        : !sStatusIconGradientOn && iconPalette == null) {
                     continue;
                 }
                 if (isBatteryNumberText(v)) STATUS_ICON_BATTERY_NUMBERS.add(v);
@@ -9575,9 +9788,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     float t = (centerX - rowLeft) / (float) band;
                     color = lerpColor(start, end, Math.max(0f, Math.min(1f, t)));
                 }
-                if (battery && batteryColors.mode() == BatteryColors.THRESHOLDS) {
+                if (battery && (batteryColors.mode() == BatteryColors.THRESHOLDS || batteryPalette != null)) {
                     color = batteryThresholdTint(batteryColors);
                     if (color == 0) continue;
+                } else if (iconPalette != null) {
+                    color = iconPaletteColor(iconPalette, centerX);
                 } else {
                     color = visibleStatusIconColor(color);
                 }
@@ -9598,7 +9813,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 // itself got hijacked the mapped colour is ALSO red, so the mismatch test above
                 // cannot see the pathology (proved: drawnHue=1, mappedHue=1, force=false, while
                 // the battery was red=2026/blue=0). Treat mono as a defect on its own.
-                if ((!battery || batteryColors.mode() == BatteryColors.GRADIENT)
+                if (iconPalette == null && batteryPalette == null
+                        && (!battery || batteryColors.mode() == BatteryColors.GRADIENT)
                         && (drawnHue == 1 || drawnHue == 2) && statusIconStopsHaveTwoColors()) {
                     hueMismatch = true;
                 }

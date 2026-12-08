@@ -293,4 +293,23 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_outline_black">Black</string>
     <string name="settings_outline_white">White</string>
     <string name="settings_outline_custom">Custom for light and dark</string>
+    <string name="settings_outline_size">Stroke size · %1$s</string>
+    <string name="settings_outline_small">Small · 1 px</string>
+    <string name="settings_outline_medium">Medium · 2 px</string>
+    <string name="settings_outline_large">Large · 3 px</string>
+    <string name="settings_palette_bank">Palette bank</string>
+    <string name="settings_palette_bank_edit">Manage palettes</string>
+    <string name="settings_palette_bank_status">Dark %1$s · Light %2$s</string>
+    <string name="settings_palette_original">Original colors</string>
+    <string name="settings_palette_slot_dark">D%1$d</string>
+    <string name="settings_palette_slot_light">L%1$d</string>
+    <string name="settings_palette_use">Use palette</string>
+    <string name="settings_palette_builtins">Built-in palettes</string>
+    <string name="settings_palette_random">Shuffle colors</string>
+    <string name="settings_palette_glacier">Glacier</string>
+    <string name="settings_palette_orchid">Orchid and amber</string>
+    <string name="settings_palette_twilight">Twilight</string>
+    <string name="settings_palette_sunset">Canyon sunset</string>
+    <string name="settings_palette_forest">Forest mist</string>
+    <string name="settings_palette_aurora">Aurora</string>
 </resources>

@@ -1,10 +1,14 @@
 package io.github.kelebao.colorosclockseconds.hook;
 
-/** One-pixel outward stroke for SystemUI icons and embedded battery digits. */
+/** Outward stroke for SystemUI icons and embedded battery digits. */
 final class StatusOutlineMask {
     private StatusOutlineMask() {}
 
     static boolean stroke(int[] source, int[] result, int width, int height, int color) {
+        return stroke(source, result, width, height, color, 1);
+    }
+
+    static boolean stroke(int[] source, int[] result, int width, int height, int color, int radius) {
         boolean visible = false;
         int rgb = color & 0xFFFFFF;
         for (int y = 0; y < height; y++) {
@@ -12,11 +16,14 @@ final class StatusOutlineMask {
                 int i = y * width + x;
                 int alpha = source[i] >>> 24;
                 int outer = alpha;
-                if (alpha != 255) {
-                    if (x > 0) outer = Math.max(outer, source[i - 1] >>> 24);
-                    if (x + 1 < width) outer = Math.max(outer, source[i + 1] >>> 24);
-                    if (y > 0) outer = Math.max(outer, source[i - width] >>> 24);
-                    if (y + 1 < height) outer = Math.max(outer, source[i + width] >>> 24);
+                for (int dy = Math.max(-radius, -y); outer < 255
+                        && dy <= Math.min(radius, height - y - 1); dy++) {
+                    int span = radius - Math.abs(dy);
+                    int row = (y + dy) * width;
+                    for (int dx = Math.max(-span, -x); outer < 255
+                            && dx <= Math.min(span, width - x - 1); dx++) {
+                        outer = Math.max(outer, source[row + x + dx] >>> 24);
+                    }
                 }
                 int edge = outer - alpha;
                 result[i] = edge == 0 ? 0 : (edge << 24) | rgb;

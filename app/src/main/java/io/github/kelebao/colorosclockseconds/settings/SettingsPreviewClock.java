@@ -270,7 +270,7 @@ public class SettingsPreviewClock extends TextView {
     protected void onDraw(Canvas canvas) {
         if (!mGradOn) {
             if (outlineStyle.enabled()) {
-                outlineText.draw(canvas, this, outlineStyle, outlineLight, 0, false, true);
+                outlineText.draw(canvas, this, outlineStyle, outlineLight, 0, false);
             }
             super.onDraw(canvas);
             if (mActiveDigit >= 0) {
@@ -373,7 +373,7 @@ public class SettingsPreviewClock extends TextView {
                 int fill = OutlineText.gradientFill(
                         mGradCols, mGradDir, fraction);
                 OutlineText.prepare(outlinePaint,
-                        outlineStyle.colorFor(fill, outlineLight), true);
+                        outlineStyle.colorFor(fill, outlineLight), outlineStyle.radius());
                 canvas.drawText(cs, i, i + 1, x0 + xs[i], colon ? baseline - lift : baseline,
                         outlinePaint);
             }

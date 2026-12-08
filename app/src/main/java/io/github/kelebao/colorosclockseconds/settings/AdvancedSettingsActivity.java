@@ -1,5 +1,6 @@
 package io.github.kelebao.colorosclockseconds.settings;
 import io.github.kelebao.colorosclockseconds.OutlineStyle;
+import io.github.kelebao.colorosclockseconds.PaletteBank;
 import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 
 
@@ -92,6 +93,7 @@ public class AdvancedSettingsActivity extends Activity {
     /** 共享实时预览钟（vc328）：与首页同一个组件，编辑即所见。 */
     private SettingsPreviewClock mPreviewClock;
     private OutlineControls mOutlineControls;
+    private PaletteBankControls mPaletteBank;
     /** HSV 取色状态机：滑杆/方块盘只负责把触摸换算成进度，写入统一走这里。 */
     private final HsvColorController mHsv = new HsvColorController();
 
@@ -333,6 +335,7 @@ public class AdvancedSettingsActivity extends Activity {
         // 回到页面时（可能刚去改了系统深浅或被系统杀掉重建）强制同步一次：时间与配色。
         if (mPreviewClock != null) {
             mOutlineControls.reload();
+            mPaletteBank.reload();
             refreshOutlinePreview();
             mPreviewClock.setAutoTick(true);
             mPreviewClock.refreshNow();
@@ -388,6 +391,8 @@ public class AdvancedSettingsActivity extends Activity {
 
         mOutlineControls = new OutlineControls(this, root, isNight(), OutlineStyle.Target.CLOCK,
                 this::refreshOutlinePreview);
+        mPaletteBank = new PaletteBankControls(this, root, isNight(), mLightMode,
+                PaletteBank.Target.CLOCK, mGradPage, this::refreshPreview);
         refreshOutlinePreview();
         root.addView(card());
         buildPaletteCard((LinearLayout) root.getChildAt(root.getChildCount() - 1));
@@ -782,11 +787,12 @@ public class AdvancedSettingsActivity extends Activity {
         // 预览状态提供器：与首页 updatePreview 同一套规则（渐变开→整条渐变；否则逐位上色）。
         mPreviewClock.setTimeProvider(now -> {
             CharSequence t = previewTimeText();
-            if (ClockSecondsConfig.isGradientEnabled(getContentResolver())
-                    && ClockSecondsConfig.isHourColorEnabled(getContentResolver())) {
+            PaletteBank.Palette bank = mPaletteBank == null ? null : mPaletteBank.active(mLightMode);
+            boolean colorsEnabled = bank != null || ClockSecondsConfig.isHourColorEnabled(getContentResolver());
+            if (ClockSecondsConfig.isGradientEnabled(getContentResolver()) && colorsEnabled) {
                 mPreviewClock.setGradientDirection(
                         ClockSecondsConfig.getGradientDirection(getContentResolver()));
-                mPreviewClock.setGradientColors(previewStops());
+                mPreviewClock.setGradientColors(bank == null ? previewStops() : bank.toArray());
                 return t;
             }
             mPreviewClock.clearGradient();
@@ -804,12 +810,11 @@ public class AdvancedSettingsActivity extends Activity {
                 }
                 // U-20261115⑬：生效色解析抽到 effectiveSlotPreviewColor（与模块 effectiveSlotColor
                 // 同语义：epoch+背景亮度门、FOLLOW 位不读副键），单色/渐变两个预览共用。
-                int color = effectiveSlotPreviewColor(slot);
-                if (!ClockSecondsConfig.isHourColorEnabled(getContentResolver())
-                        || color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                int color = bank == null ? effectiveSlotPreviewColor(slot) : bank.at(slot);
+                if (!colorsEnabled || color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
                     continue;
                 }
-                sb.setSpan(new android.text.style.ForegroundColorSpan(previewAdapt(color)),
+                sb.setSpan(new android.text.style.ForegroundColorSpan(bank == null ? previewAdapt(color) : color),
                         i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             return sb;
@@ -942,6 +947,7 @@ public class AdvancedSettingsActivity extends Activity {
 
     private void refreshPreview() {
         refreshOutlinePreview();
+        if (mPaletteBank != null) mPaletteBank.setPreviewBackground(mLightMode);
         if (mPreviewClock != null) {
             // 取景框（t11）：单色页跟随编辑位，渐变页不显示；颜色随明暗页签
             mPreviewClock.setActiveDigit(mGradPage ? -1 : mSlotTarget);

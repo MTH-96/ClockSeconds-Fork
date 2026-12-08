@@ -30,7 +30,11 @@ final class OutlineControls {
     private final OutlineStyle.Target target;
     private final Runnable onPreviewChanged;
     private final Switch toggle;
+    private static final int[] SIZES = {R.string.settings_outline_small,
+            R.string.settings_outline_medium, R.string.settings_outline_large};
+
     private final Button mode;
+    private final Button size;
     private final Button dark;
     private final Button light;
     private OutlineStyle current;
@@ -56,11 +60,13 @@ final class OutlineControls {
         toggle.setTrackTintList(ColorStateList.valueOf(night ? 0xFF5F4D83 : 0xFFDED4F5));
         card.addView(toggle);
         mode = button(card, night);
+        size = button(card, night);
         dark = button(card, night);
         light = button(card, night);
         toggle.setOnClickListener(v -> save(new OutlineStyle(toggle.isChecked(), current.mode(),
-                current.darkColor(), current.lightColor())));
+                current.darkColor(), current.lightColor(), current.radius())));
         mode.setOnClickListener(v -> selectMode());
+        size.setOnClickListener(v -> selectSize());
         dark.setOnClickListener(v -> editColor(false));
         light.setOnClickListener(v -> editColor(true));
         render();
@@ -90,11 +96,15 @@ final class OutlineControls {
         toggle.setChecked(current.enabled());
         toggle.setEnabled(!saving);
         mode.setEnabled(!saving);
+        size.setEnabled(!saving);
         dark.setEnabled(!saving);
         light.setEnabled(!saving);
         mode.setText(activity.getString(R.string.settings_outline_mode,
                 activity.getString(MODES[current.mode()])));
         mode.setVisibility(current.enabled() ? View.VISIBLE : View.GONE);
+        size.setText(activity.getString(R.string.settings_outline_size,
+                activity.getString(SIZES[current.radius() - 1])));
+        size.setVisibility(current.enabled() ? View.VISIBLE : View.GONE);
         boolean custom = current.enabled() && current.mode() == OutlineStyle.CUSTOM;
         dark.setVisibility(custom ? View.VISIBLE : View.GONE);
         light.setVisibility(custom ? View.VISIBLE : View.GONE);
@@ -108,9 +118,20 @@ final class OutlineControls {
         new AlertDialog.Builder(activity).setTitle(R.string.settings_outline)
                 .setSingleChoiceItems(labels, current.mode(), (dialog, which) -> {
                     dialog.dismiss();
-                    save(new OutlineStyle(true, which, current.darkColor(), current.lightColor()));
+                    save(new OutlineStyle(true, which, current.darkColor(), current.lightColor(), current.radius()));
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void selectSize() {
+        CharSequence[] labels = new CharSequence[SIZES.length];
+        for (int i = 0; i < labels.length; i++) labels[i] = activity.getText(SIZES[i]);
+        new AlertDialog.Builder(activity).setSingleChoiceItems(labels, current.radius() - 1,
+                (dialog, which) -> {
+                    dialog.dismiss();
+                    save(new OutlineStyle(true, current.mode(), current.darkColor(),
+                            current.lightColor(), which + 1));
+                }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void editColor(boolean lightBackground) {
@@ -151,7 +172,7 @@ final class OutlineControls {
             dialog.dismiss();
             save(new OutlineStyle(true, OutlineStyle.CUSTOM,
                     lightBackground ? current.darkColor() : color,
-                    lightBackground ? color : current.lightColor()));
+                    lightBackground ? color : current.lightColor(), current.radius()));
         });
     }
 

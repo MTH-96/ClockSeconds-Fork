@@ -26,19 +26,19 @@ public final class OutlineText {
     private int cachedFill;
     private int cachedTint;
 
-    public static void prepare(Paint paint, int color, boolean preview) {
+    public static void prepare(Paint paint, int color, int radius) {
         paint.setShader(null);
         paint.setColorFilter(null);
         paint.clearShadowLayer();
         paint.setColor(color);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setStrokeWidth(Math.max(1f, Math.min(preview ? 4f : 2.5f,
-                paint.getTextSize() * 0.085f)));
+        // Stroke is centered on the glyph edge. The normal fill covers its inner half.
+        paint.setStrokeWidth(radius * 2f);
     }
 
     public void draw(Canvas canvas, TextView view, OutlineStyle style,
-                     boolean light, int tint, boolean clockOnly, boolean preview) {
+                     boolean light, int tint, boolean clockOnly) {
         Layout layout = view.getLayout();
         if (!style.enabled() || layout == null) return;
         CharSequence text = layout.getText();
@@ -53,7 +53,7 @@ public final class OutlineText {
             cachedFill = fill;
             cachedTint = tint;
             layoutText = text.toString();
-            buildGlyphs(layout, text, style, light, fill, tint, clockOnly, preview);
+            buildGlyphs(layout, text, style, light, fill, tint, clockOnly);
         }
         float left = view.getCompoundPaddingLeft();
         float top = view.getTotalPaddingTop();
@@ -64,7 +64,7 @@ public final class OutlineText {
     }
 
     private void buildGlyphs(Layout layout, CharSequence text, OutlineStyle style,
-                             boolean light, int foreground, int tint, boolean clockOnly, boolean preview) {
+                             boolean light, int foreground, int tint, boolean clockOnly) {
         int previousSize = glyphs.size();
         int count = 0;
         int start = 0;
@@ -129,7 +129,7 @@ public final class OutlineText {
                             }
                         }
                     }
-                    prepare(brush, color, preview);
+                    prepare(brush, color, style.radius());
                     boolean rtl = layout.isRtlCharAt(i);
                     brush.setTextAlign(rtl ? Paint.Align.RIGHT : Paint.Align.LEFT);
                     int line = layout.getLineForOffset(i);

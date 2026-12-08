@@ -42,6 +42,7 @@ import io.github.kelebao.colorosclockseconds.BatteryColors;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.HsvPickerView;
 import io.github.kelebao.colorosclockseconds.OutlineStyle;
+import io.github.kelebao.colorosclockseconds.PaletteBank;
 import io.github.kelebao.colorosclockseconds.R;
 
 /** Full-screen battery and notification appearance settings. */
@@ -73,6 +74,7 @@ public final class StatusColorSettingsActivity extends Activity {
     private TextView darkTab;
     private TextView lightTab;
     private OutlineControls outlineControls;
+    private PaletteBankControls paletteBank;
     private HsvPickerView colorPlane;
     private HsvPickerView hue;
 
@@ -111,6 +113,9 @@ public final class StatusColorSettingsActivity extends Activity {
         buildPreview(content);
         outlineControls = new OutlineControls(this, content, night, batteryPage
                 ? OutlineStyle.Target.BATTERY : OutlineStyle.Target.NOTIFICATION, this::renderOutline);
+        paletteBank = new PaletteBankControls(this, content, night, lightPreview,
+                batteryPage ? PaletteBank.Target.BATTERY : PaletteBank.Target.ICONS, false,
+                batteryPage ? this::renderBatteryPreview : this::refreshNotification);
         if (batteryPage) {
             buildBatteryControls(content, state);
             Button save = button(getString(R.string.settings_task_save));
@@ -171,8 +176,10 @@ public final class StatusColorSettingsActivity extends Activity {
             outlineControls.reload();
             renderOutline();
         }
-        if (!batteryPage && preview != null) {
-            refreshNotification();
+        if (paletteBank != null) {
+            paletteBank.reload();
+            if (batteryPage) renderBatteryPreview();
+            else refreshNotification();
         }
     }
 
@@ -244,6 +251,7 @@ public final class StatusColorSettingsActivity extends Activity {
     private void selectBackground(boolean light) {
         if (lightPreview == light) return;
         lightPreview = light;
+        paletteBank.setPreviewBackground(light);
         updateTabs();
         renderOutline();
         if (batteryPage) refreshBattery();
@@ -438,7 +446,8 @@ public final class StatusColorSettingsActivity extends Activity {
         int systemText = setPreviewBackground();
         int color = systemText;
         preview.clearGradient();
-        if (mode == BatteryColors.THRESHOLDS) {
+        PaletteBank.Palette bank = paletteBank.active(lightPreview);
+        if (mode == BatteryColors.THRESHOLDS || bank != null) {
             BatteryColors colors;
             try {
                 colors = draft(Integer.parseInt(lowLimit.getText().toString()),
@@ -446,7 +455,7 @@ public final class StatusColorSettingsActivity extends Activity {
             } catch (IllegalArgumentException e) {
                 colors = draft(original.lowThrough(), original.mediumThrough());
             }
-            color = colors.colorAt(percent, lightPreview);
+            color = bank == null ? colors.colorAt(percent, lightPreview) : bank.at(colors.rangeAt(percent));
         } else if (mode == BatteryColors.GRADIENT) {
             boolean gradient = ClockSecondsConfig.isGradientEnabled(getContentResolver());
             int[] stops = iconGradientColors(effectiveDigits(), systemText, gradient);
@@ -539,14 +548,17 @@ public final class StatusColorSettingsActivity extends Activity {
     private void refreshNotification() {
         int systemText = setPreviewBackground();
         int[] digits = effectiveDigits();
-        int[] stops = gradientColors(digits, systemText);
+        PaletteBank.Palette bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
+                .active(lightPreview);
+        int[] stops = bank == null ? gradientColors(digits, systemText) : bank.toArray();
         int direction = ClockSecondsConfig.getGradientDirection(getContentResolver());
         preview.setTextColor(systemText);
         preview.clearGradient();
         iconsPreview.setTextColor(systemText);
         iconsPreview.clearGradient();
         boolean gradient = ClockSecondsConfig.isGradientEnabled(getContentResolver());
-        boolean customizeClock = shadeClock.isChecked() && ClockSecondsConfig.isHourColorEnabled(getContentResolver());
+        boolean customizeClock = shadeClock.isChecked()
+                && (bank != null || ClockSecondsConfig.isHourColorEnabled(getContentResolver()));
         boolean seconds = shadeClock.isChecked() && ClockSecondsConfig.isEnabled(getContentResolver());
         String example = seconds ? "18:42:07" : "18:42";
         if (customizeClock && gradient) {
@@ -558,17 +570,21 @@ public final class StatusColorSettingsActivity extends Activity {
             boolean adaptiveClock = ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver());
             for (int i = 0; i < text.length(); i++) {
                 int slot = ClockSecondsConfig.slotOfChar(text, i);
-                if (slot >= 0 && digits[slot] != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
-                    text.setSpan(new ForegroundColorSpan(ClockSecondsConfig.renderDigitColor(
-                                    digits[slot], systemText, adaptiveClock)),
-                            i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (slot >= 0 && (bank != null || digits[slot] != ClockSecondsConfig.DIGIT_COLOR_FOLLOW)) {
+                    int fill = bank != null ? bank.at(slot)
+                            : ClockSecondsConfig.renderDigitColor(digits[slot], systemText, adaptiveClock);
+                    text.setSpan(new ForegroundColorSpan(fill), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
             preview.setText(text);
         } else {
             preview.setText(example);
         }
-        if (statusIcons.isChecked()) {
+        PaletteBank.Palette icons = paletteBank.active(lightPreview);
+        if (icons != null) {
+            iconsPreview.setGradientDirection(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
+            iconsPreview.setGradientColors(icons.toArray());
+        } else if (statusIcons.isChecked()) {
             iconsPreview.setGradientDirection(iconGradientDirection(gradient));
             iconsPreview.setGradientColors(iconGradientColors(digits, systemText, gradient));
         }
@@ -611,6 +627,9 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private int[] iconGradientColors(int[] digits, int systemText, boolean gradient) {
+        PaletteBank.Palette bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
+                .active(lightPreview);
+        if (bank != null) return gradient ? bank.toArray() : new int[]{bank.at(bank.size() - 1), bank.at(0)};
         if (gradient) return gradientColors(digits, systemText);
         return new int[]{
                 ClockSecondsConfig.renderDigitColor(digits[digits.length - 1], systemText, true),

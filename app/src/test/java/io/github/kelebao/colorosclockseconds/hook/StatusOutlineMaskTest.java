@@ -17,6 +17,17 @@ public class StatusOutlineMaskTest {
     }
 
     @Test
+    public void mediumAndLargeWidthsExtendTwoAndThreePixels() {
+        int black = 0xFF000000;
+        int[] source = {0, 0, 0, 0xFFFFFFFF, 0, 0, 0};
+        int[] output = new int[7];
+        assertTrue(StatusOutlineMask.stroke(source, output, 7, 1, black, 2));
+        assertArrayEquals(new int[]{0, black, black, 0, black, black, 0}, output);
+        assertTrue(StatusOutlineMask.stroke(source, output, 7, 1, black, 3));
+        assertArrayEquals(new int[]{black, black, black, 0, black, black, black}, output);
+    }
+
+    @Test
     public void doesNotWrapHorizontalEdgesOrOutlineASolidFill() {
         int[] source = {0, 0, 0xFFFFFFFF, 0, 0, 0};
         int[] output = new int[6];
