@@ -35,11 +35,42 @@ public final class PaletteBank {
 
     public static final class Palette {
         private final int[] colors;
+        private final int[] gradient;
 
         public Palette(int... colors) {
+            this(colors, null);
+        }
+
+        private Palette(int[] colors, int[] gradient) {
+            this.colors = opaque(colors);
+            this.gradient = gradient == null ? null : opaque(gradient);
+        }
+
+        private static int[] opaque(int[] colors) {
             if (colors.length < 2) throw new IllegalArgumentException("At least two colors required");
-            this.colors = colors.clone();
-            for (int i = 0; i < colors.length; i++) this.colors[i] |= 0xFF000000;
+            int[] result = colors.clone();
+            for (int i = 0; i < result.length; i++) result[i] |= 0xFF000000;
+            return result;
+        }
+
+        private int[] stops() {
+            return gradient == null ? colors : gradient;
+        }
+
+        public int[] gradientColors() {
+            return stops().clone();
+        }
+
+        public int gradientEdge(boolean end) {
+            int[] stops = stops();
+            return stops[end ? stops.length - 1 : 0];
+        }
+
+        public Palette withGradient(int... stops) {
+            if (stops.length != 2 && stops.length != Target.CLOCK.colorCount) {
+                throw new IllegalArgumentException("Invalid gradient stop count");
+            }
+            return new Palette(colors, stops);
         }
 
         public int size() {
@@ -62,12 +93,13 @@ public final class PaletteBank {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Palette palette && Arrays.equals(colors, palette.colors);
+            return other instanceof Palette palette && Arrays.equals(colors, palette.colors)
+                    && Arrays.equals(gradient, palette.gradient);
         }
 
         @Override
         public int hashCode() {
-            return Arrays.hashCode(colors);
+            return 31 * Arrays.hashCode(colors) + Arrays.hashCode(gradient);
         }
     }
 
@@ -94,7 +126,10 @@ public final class PaletteBank {
         Palette[][] groups = new Palette[2][SLOT_COUNT];
         for (int side = 0; side < groups.length; side++) {
             for (int slot = 0; slot < SLOT_COUNT; slot++) {
-                groups[side][slot] = PaletteMix.builtin(target, side == 1, slot);
+                Palette palette = PaletteMix.builtin(target, side == 1, slot);
+                groups[side][slot] = target == Target.CLOCK
+                        ? palette.withGradient(palette.gradientEdge(false), palette.gradientEdge(true))
+                        : palette;
             }
         }
         return new PaletteBank(target, groups, ORIGINAL, ORIGINAL);
@@ -138,35 +173,53 @@ public final class PaletteBank {
 
     /** Called only when a system color callback can identify a uniform, opaque local background. */
     public Palette forBackground(boolean light, int background) {
+        return forBackground(light, background, false);
+    }
+
+    public Palette forBackground(boolean light, int background, boolean gradient) {
         int preferred = selected(light);
         if (preferred == ORIGINAL) return null;
         for (int offset = 0; offset < SLOT_COUNT; offset++) {
             Palette candidate = slot(light, (preferred + offset) % SLOT_COUNT);
-            if (PaletteMix.fits(candidate, background, target.minimumContrast)) return candidate;
+            Palette check = gradient ? new Palette(candidate.stops()) : candidate;
+            if (PaletteMix.fits(check, background, target.minimumContrast)) return candidate;
         }
-        int[] adjusted = active(light).toArray();
+        Palette selected = active(light);
+        int[] adjusted = gradient ? selected.gradientColors() : selected.toArray();
         for (int i = 0; i < adjusted.length; i++) {
             adjusted[i] = PaletteMix.ensureContrast(adjusted[i], background, target.minimumContrast);
         }
-        Palette result = new Palette(adjusted);
-        if (PaletteMix.fits(result, background, target.minimumContrast)) return result;
-        Arrays.fill(adjusted, PaletteMix.contrastInk(background));
-        return new Palette(adjusted);
+        if (!PaletteMix.fits(new Palette(adjusted), background, target.minimumContrast)) {
+            Arrays.fill(adjusted, PaletteMix.contrastInk(background));
+        }
+        return gradient ? selected.withGradient(adjusted) : new Palette(adjusted, selected.gradient);
     }
 
     public String encode() {
         StringBuilder value = new StringBuilder().append(darkSlot).append(',').append(lightSlot);
         for (Palette[] group : groups) {
             for (Palette palette : group) {
-                value.append(';').append(palette.at(0));
-                for (int i = 1; i < palette.size(); i++) value.append(',').append(palette.at(i));
+                appendColors(value.append(';'), palette.colors);
+                if (palette.gradient != null) appendColors(value.append('/'), palette.gradient);
             }
         }
         return value.toString();
     }
 
+    private static void appendColors(StringBuilder value, int[] colors) {
+        value.append(colors[0]);
+        for (int i = 1; i < colors.length; i++) value.append(',').append(colors[i]);
+    }
+
+    private static int[] parseColors(String value) {
+        String[] raw = value.split(",", -1);
+        int[] colors = new int[raw.length];
+        for (int i = 0; i < raw.length; i++) colors[i] = Integer.parseInt(raw[i]);
+        return colors;
+    }
+
     public static PaletteBank decode(Target target, String value) {
-        if (value == null || value.length() > 640) return defaults(target);
+        if (value == null || value.length() > 1024) return defaults(target);
         String[] parts = value.split(";", -1);
         if (parts.length != 1 + 2 * SLOT_COUNT) return defaults(target);
         try {
@@ -175,11 +228,12 @@ public final class PaletteBank {
             Palette[][] groups = new Palette[2][SLOT_COUNT];
             for (int side = 0; side < groups.length; side++) {
                 for (int index = 0; index < SLOT_COUNT; index++) {
-                    String[] raw = parts[1 + side * SLOT_COUNT + index].split(",", -1);
-                    if (raw.length != target.colorCount) return defaults(target);
-                    int[] colors = new int[raw.length];
-                    for (int i = 0; i < raw.length; i++) colors[i] = Integer.parseInt(raw[i]);
-                    groups[side][index] = new Palette(colors);
+                    String[] raw = parts[1 + side * SLOT_COUNT + index].split("/", -1);
+                    if (raw.length > (target == Target.CLOCK ? 2 : 1)) return defaults(target);
+                    int[] colors = parseColors(raw[0]);
+                    if (colors.length != target.colorCount) return defaults(target);
+                    Palette palette = new Palette(colors);
+                    groups[side][index] = raw.length == 1 ? palette : palette.withGradient(parseColors(raw[1]));
                 }
             }
             return new PaletteBank(target, groups, ORIGINAL, ORIGINAL)

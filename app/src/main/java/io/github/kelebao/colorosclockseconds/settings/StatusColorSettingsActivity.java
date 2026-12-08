@@ -19,7 +19,6 @@ import android.text.Spanned;
 import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -36,11 +35,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.Locale;
 
 import io.github.kelebao.colorosclockseconds.BatteryColors;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
-import io.github.kelebao.colorosclockseconds.HsvPickerView;
 import io.github.kelebao.colorosclockseconds.OutlineStyle;
 import io.github.kelebao.colorosclockseconds.PaletteBank;
 import io.github.kelebao.colorosclockseconds.R;
@@ -49,13 +46,14 @@ import io.github.kelebao.colorosclockseconds.R;
 public final class StatusColorSettingsActivity extends Activity {
     static final String EXTRA_BATTERY = "battery";
 
+    private static final int[] BATTERY_RANGES = {R.string.settings_battery_range_low,
+            R.string.settings_battery_range_medium, R.string.settings_battery_range_high};
     private final int[] colorLabels = {R.string.settings_battery_color_low,
             R.string.settings_battery_color_medium, R.string.settings_battery_color_high};
     private final Button[] swatches = new Button[3];
     private boolean batteryPage;
     private boolean night;
     private boolean lightPreview;
-    private boolean renderingEditor;
     private boolean adaptive;
     private int mode;
     private int range;
@@ -64,7 +62,8 @@ public final class StatusColorSettingsActivity extends Activity {
     private BatteryColors original;
     private EditText lowLimit;
     private EditText mediumLimit;
-    private EditText hex;
+    private PaletteColorEditor colorEditor;
+    private LinearLayout colorTargets;
     private LinearLayout thresholdControls;
     private Switch shadeClock;
     private Switch statusIcons;
@@ -75,8 +74,7 @@ public final class StatusColorSettingsActivity extends Activity {
     private TextView lightTab;
     private OutlineControls outlineControls;
     private PaletteBankControls paletteBank;
-    private HsvPickerView colorPlane;
-    private HsvPickerView hue;
+
 
     @Override
     protected void onCreate(Bundle state) {
@@ -88,6 +86,7 @@ public final class StatusColorSettingsActivity extends Activity {
         lightPreview = state == null ? !night : state.getBoolean("light");
         int title = batteryPage ? R.string.settings_battery_color : R.string.settings_notification_color;
         setTitle(title);
+        if (state != null) range = state.getInt("range");
         if (batteryPage) {
             original = BatteryColors.decode(Settings.Secure.getString(
                     getContentResolver(), ClockSecondsConfig.BATTERY_COLORS_KEY));
@@ -111,11 +110,8 @@ public final class StatusColorSettingsActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         buildPreview(content);
-        outlineControls = new OutlineControls(this, content, night, batteryPage
-                ? OutlineStyle.Target.BATTERY : OutlineStyle.Target.NOTIFICATION, this::renderOutline);
-        paletteBank = new PaletteBankControls(this, content, night, lightPreview,
-                batteryPage ? PaletteBank.Target.BATTERY : PaletteBank.Target.ICONS, false,
-                batteryPage ? this::renderBatteryPreview : this::refreshNotification);
+        outlineControls = new OutlineControls(this, content, night, lightPreview, batteryPage
+                ? OutlineStyle.Target.BATTERY : OutlineStyle.Target.NOTIFICATION, state, this::renderOutline);
         if (batteryPage) {
             buildBatteryControls(content, state);
             Button save = button(getString(R.string.settings_task_save));
@@ -126,7 +122,8 @@ public final class StatusColorSettingsActivity extends Activity {
             root.addView(save, lp);
             refreshBattery();
         } else {
-            buildNotificationControls(content);
+            buildNotificationControls(content, state);
+            refreshColorEditor();
             refreshNotification();
         }
         renderOutline();
@@ -148,7 +145,6 @@ public final class StatusColorSettingsActivity extends Activity {
             palettes[1] = state.getIntArray("light_colors");
             mode = state.getInt("mode");
             adaptive = state.getBoolean("adaptive");
-            range = state.getInt("range");
             percent = state.getInt("percent");
         }
     }
@@ -157,12 +153,14 @@ public final class StatusColorSettingsActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("light", lightPreview);
+        state.putInt("range", range);
+        paletteBank.saveState(state);
+        outlineControls.saveState(state);
         if (batteryPage) {
             state.putIntArray("dark", palettes[0]);
             state.putIntArray("light_colors", palettes[1]);
             state.putInt("mode", mode);
             state.putBoolean("adaptive", adaptive);
-            state.putInt("range", range);
             state.putInt("percent", percent);
             state.putString("low", lowLimit.getText().toString());
             state.putString("medium", mediumLimit.getText().toString());
@@ -178,8 +176,7 @@ public final class StatusColorSettingsActivity extends Activity {
         }
         if (paletteBank != null) {
             paletteBank.reload();
-            if (batteryPage) renderBatteryPreview();
-            else refreshNotification();
+            onPaletteChanged();
         }
     }
 
@@ -250,12 +247,17 @@ public final class StatusColorSettingsActivity extends Activity {
 
     private void selectBackground(boolean light) {
         if (lightPreview == light) return;
+        colorEditor.finishEditing();
         lightPreview = light;
         paletteBank.setPreviewBackground(light);
+        outlineControls.setPreviewBackground(light);
         updateTabs();
         renderOutline();
         if (batteryPage) refreshBattery();
-        else refreshNotification();
+        else {
+            refreshColorEditor();
+            refreshNotification();
+        }
     }
 
     private void updateTabs() {
@@ -332,56 +334,10 @@ public final class StatusColorSettingsActivity extends Activity {
         watch(lowLimit, value -> renderBatteryPreview());
         watch(mediumLimit, value -> renderBatteryPreview());
 
-        addHeading(thresholdControls, R.string.settings_digit_palette);
-        for (int i = 0; i < swatches.length; i++) {
-            final int index = i;
-            swatches[i] = button("");
-            swatches[i].setOnClickListener(v -> {
-                range = index;
-                refreshBattery();
-            });
-            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-1, dp(44));
-            row.topMargin = dp(7);
-            thresholdControls.addView(swatches[i], row);
-        }
-        colorPlane = new HsvPickerView(this, HsvPickerView.MODE_SV);
-        hue = new HsvPickerView(this, HsvPickerView.MODE_HUE);
-        View.OnTouchListener colorDrag = (view, event) -> {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                view.getParent().requestDisallowInterceptTouchEvent(true);
-            }
-            return false;
-        };
-        colorPlane.setOnTouchListener(colorDrag);
-        hue.setOnTouchListener(colorDrag);
-        LinearLayout.LayoutParams planeLp = new LinearLayout.LayoutParams(-1, dp(146));
-        planeLp.topMargin = dp(12);
-        thresholdControls.addView(colorPlane, planeLp);
-        thresholdControls.addView(hue, new LinearLayout.LayoutParams(-1, dp(36)));
-        hex = new EditText(this);
-        hex.setSingleLine(true);
-        hex.setHint("#RRGGBB");
-        hex.setContentDescription(getString(R.string.settings_digit_hex));
-        hex.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
-        hex.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        thresholdControls.addView(hex);
-        colorPlane.setOnColorChanged(this::pickBatteryColor);
-        hue.setOnColorChanged(color -> {
-            colorPlane.setHue(hue.getHue());
-            pickBatteryColor(colorPlane.getColor());
-        });
-        watch(hex, value -> {
-            if (!renderingEditor && value.matches("#?[0-9A-Fa-f]{6}")) {
-                int color = Color.parseColor(value.startsWith("#") ? value : "#" + value);
-                editPalette()[range] = color;
-                colorPlane.setColor(color);
-                hue.setColor(color);
-                updateSwatches();
-                renderBatteryPreview();
-            }
-        });
+        buildColorPalette(content, state);
 
         modes.setOnCheckedChangeListener((group, id) -> {
+            colorEditor.finishEditing();
             mode = id == thresholdId ? BatteryColors.THRESHOLDS
                     : id == gradientId ? BatteryColors.GRADIENT : BatteryColors.NATIVE;
             refreshBattery();
@@ -392,46 +348,86 @@ public final class StatusColorSettingsActivity extends Activity {
         return palettes[adaptive && lightPreview ? 1 : 0];
     }
 
+    private void buildColorPalette(LinearLayout content, Bundle state) {
+        LinearLayout card = card(content);
+        addHeading(card, R.string.settings_digit_palette);
+        paletteBank = new PaletteBankControls(this, card, night, lightPreview,
+                batteryPage ? PaletteBank.Target.BATTERY : PaletteBank.Target.ICONS, false, state,
+                () -> colorEditor.finishEditing(), this::onPaletteChanged);
+
+        colorTargets = column();
+        card.addView(colorTargets);
+        LinearLayout row = new LinearLayout(this);
+        colorTargets.addView(row);
+        for (int i = 0; i < swatches.length; i++) {
+            final int index = i;
+            Button swatch = button("");
+            swatches[i] = swatch;
+            swatch.setOnClickListener(v -> {
+                if (range == index) return;
+                colorEditor.finishEditing();
+                range = index;
+                refreshColorEditor();
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1);
+            params.topMargin = dp(12);
+            if (i > 0) params.setMarginStart(dp(5));
+            row.addView(swatch, params);
+        }
+        colorEditor = new PaletteColorEditor(this, night, this::pickColor);
+        colorTargets.addView(colorEditor);
+        paletteBank.addActions(card);
+    }
+
+    private void onPaletteChanged() {
+        if (batteryPage) refreshBattery();
+        else {
+            refreshColorEditor();
+            refreshNotification();
+        }
+    }
+
     private void refreshBattery() {
         thresholdControls.setVisibility(mode == BatteryColors.THRESHOLDS ? View.VISIBLE : View.GONE);
-        if (mode == BatteryColors.THRESHOLDS) {
-            int color = editPalette()[range];
-            colorPlane.setColor(color);
-            hue.setColor(color);
-            setHex(color);
-            updateSwatches();
-        }
+        refreshColorEditor();
         renderBatteryPreview();
     }
 
-    private void pickBatteryColor(int color) {
-        editPalette()[range] = color;
-        setHex(color);
+    private void refreshColorEditor() {
+        PaletteBank.Palette palette = paletteBank.preview();
+        boolean editable = palette != null || (batteryPage && mode == BatteryColors.THRESHOLDS);
+        colorTargets.setVisibility(editable ? View.VISIBLE : View.GONE);
+        if (!editable) return;
+        colorEditor.setColor(palette == null ? editPalette()[range] : palette.at(range));
         updateSwatches();
-        renderBatteryPreview();
     }
 
-    private void setHex(int color) {
-        renderingEditor = true;
-        hex.setText(hex(color));
-        renderingEditor = false;
+    private void pickColor(int color) {
+        if (paletteBank.editingSlot()) paletteBank.editColor(range, color);
+        else if (batteryPage) editPalette()[range] = color;
+        updateSwatches();
+        if (batteryPage) renderBatteryPreview();
+        else refreshNotification();
     }
 
     private void updateSwatches() {
-        int[] colors = editPalette();
+        PaletteBank.Palette palette = paletteBank.preview();
+        int[] colors = palette == null ? editPalette() : palette.toArray();
         for (int i = 0; i < colors.length; i++) {
             Button swatch = swatches[i];
             int tint = colors[i];
-            swatch.setText(getString(colorLabels[i]) + "  " + hex(tint));
+            int label = batteryPage ? colorLabels[i] : R.string.settings_palette_color_number;
+            String name = batteryPage ? getString(label) : getString(label, i + 1);
+            swatch.setText(batteryPage ? getString(BATTERY_RANGES[i]) : Integer.toString(i + 1));
+            swatch.setContentDescription(name + " " + PaletteColorEditor.hexRgb(tint));
             swatch.setSelected(range == i);
-            swatch.setTypeface(Typeface.DEFAULT, range == i ? Typeface.BOLD : Typeface.NORMAL);
             ColorSettingsStyle.action(swatch, night, range == i);
             GradientDrawable dot = round(tint, 999);
-            dot.setBounds(0, 0, dp(19), dp(19));
+            dot.setBounds(0, 0, dp(16), dp(16));
             dot.setStroke(dp(1), range == i ? Color.WHITE : ColorSettingsStyle.accent(night));
             swatch.setCompoundDrawablesRelative(dot, null, null, null);
-            swatch.setCompoundDrawablePadding(dp(6));
-            swatch.setPaddingRelative(dp(14), 0, dp(14), 0);
+            swatch.setCompoundDrawablePadding(dp(4));
+            swatch.setPaddingRelative(dp(9), 0, dp(9), 0);
         }
     }
 
@@ -446,8 +442,8 @@ public final class StatusColorSettingsActivity extends Activity {
         int systemText = setPreviewBackground();
         int color = systemText;
         preview.clearGradient();
-        PaletteBank.Palette bank = paletteBank.active(lightPreview);
-        if (mode == BatteryColors.THRESHOLDS || bank != null) {
+        PaletteBank.Palette bank = paletteBank == null ? null : paletteBank.preview();
+        if ((mode == BatteryColors.THRESHOLDS || bank != null) && lowLimit != null && mediumLimit != null) {
             BatteryColors colors;
             try {
                 colors = draft(Integer.parseInt(lowLimit.getText().toString()),
@@ -467,6 +463,7 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void saveBattery(Button save) {
+        colorEditor.finishEditing();
         BatteryColors selected;
         try {
             int low = Integer.parseInt(lowLimit.getText().toString());
@@ -479,10 +476,6 @@ public final class StatusColorSettingsActivity extends Activity {
             }
             selected = draft(original.lowThrough(), original.mediumThrough());
         }
-        if (mode == BatteryColors.THRESHOLDS && !hex.getText().toString().matches("#?[0-9A-Fa-f]{6}")) {
-            hex.setError(getString(R.string.settings_battery_invalid_hex));
-            return;
-        }
         save.setEnabled(false);
         String value = selected.encode();
         SecureSettingWriter.write(this, ClockSecondsConfig.BATTERY_COLORS_KEY, value,
@@ -494,7 +487,7 @@ public final class StatusColorSettingsActivity extends Activity {
                 });
     }
 
-    private void buildNotificationControls(LinearLayout content) {
+    private void buildNotificationControls(LinearLayout content, Bundle state) {
         LinearLayout controls = card(content);
         shadeClock = addSwitch(controls, R.string.settings_notification_clock,
                 ClockSecondsConfig.isQsClockEnabled(getContentResolver()),
@@ -502,6 +495,7 @@ public final class StatusColorSettingsActivity extends Activity {
         statusIcons = addSwitch(controls, R.string.settings_notification_icons,
                 ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver()),
                 ClockSecondsConfig.STATUS_ICON_GRADIENT_KEY, ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT);
+        buildColorPalette(content, state);
 
         LinearLayout colors = card(content);
         addHeading(colors, R.string.settings_notification_shared_palette);
@@ -550,7 +544,7 @@ public final class StatusColorSettingsActivity extends Activity {
         int[] digits = effectiveDigits();
         PaletteBank.Palette bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
                 .active(lightPreview);
-        int[] stops = bank == null ? gradientColors(digits, systemText) : bank.toArray();
+        int[] stops = bank == null ? gradientColors(digits, systemText) : bank.gradientColors();
         int direction = ClockSecondsConfig.getGradientDirection(getContentResolver());
         preview.setTextColor(systemText);
         preview.clearGradient();
@@ -580,7 +574,7 @@ public final class StatusColorSettingsActivity extends Activity {
         } else {
             preview.setText(example);
         }
-        PaletteBank.Palette icons = paletteBank.active(lightPreview);
+        PaletteBank.Palette icons = paletteBank.preview();
         if (icons != null) {
             iconsPreview.setGradientDirection(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
             iconsPreview.setGradientColors(icons.toArray());
@@ -629,7 +623,7 @@ public final class StatusColorSettingsActivity extends Activity {
     private int[] iconGradientColors(int[] digits, int systemText, boolean gradient) {
         PaletteBank.Palette bank = PaletteBank.read(getContentResolver(), PaletteBank.Target.CLOCK)
                 .active(lightPreview);
-        if (bank != null) return gradient ? bank.toArray() : new int[]{bank.at(bank.size() - 1), bank.at(0)};
+        if (bank != null) return gradient ? bank.gradientColors() : new int[]{bank.at(bank.size() - 1), bank.at(0)};
         if (gradient) return gradientColors(digits, systemText);
         return new int[]{
                 ClockSecondsConfig.renderDigitColor(digits[digits.length - 1], systemText, true),
@@ -739,10 +733,6 @@ public final class StatusColorSettingsActivity extends Activity {
         bg.setColor(color);
         bg.setCornerRadius(dp(radius));
         return bg;
-    }
-
-    private static String hex(int color) {
-        return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
     }
 
     private static void watch(EditText input, java.util.function.Consumer<String> edited) {

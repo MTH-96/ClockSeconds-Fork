@@ -4,21 +4,17 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.text.InputFilter;
-import android.text.InputType;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Switch;
+import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.Locale;
 
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
-import io.github.kelebao.colorosclockseconds.HsvPickerView;
 import io.github.kelebao.colorosclockseconds.OutlineStyle;
 import io.github.kelebao.colorosclockseconds.R;
 
@@ -35,15 +31,31 @@ final class OutlineControls {
 
     private final Button mode;
     private final Button size;
-    private final Button dark;
-    private final Button light;
+    private final PaletteColorEditor editor;
+    private final Button saveColors;
+    private final Button customColors;
+    private final LinearLayout backgrounds;
+    private final TextView dark;
+    private final TextView light;
+    private final boolean night;
+    private boolean expanded;
+    private boolean lightBackground;
+    private Integer darkDraft;
+    private Integer lightDraft;
     private OutlineStyle current;
     private boolean saving;
 
-    OutlineControls(Activity activity, LinearLayout root, boolean night, OutlineStyle.Target target,
-                    Runnable onPreviewChanged) {
+    OutlineControls(Activity activity, LinearLayout root, boolean night, boolean lightBackground,
+                    OutlineStyle.Target target, Bundle state, Runnable onPreviewChanged) {
         this.activity = activity;
         this.target = target;
+        this.night = night;
+        this.lightBackground = lightBackground;
+        if (state != null) {
+            expanded = state.getBoolean("outline_expanded");
+            if (state.containsKey("outline_dark")) darkDraft = state.getInt("outline_dark");
+            if (state.containsKey("outline_light")) lightDraft = state.getInt("outline_light");
+        }
         this.onPreviewChanged = onPreviewChanged;
         current = OutlineStyle.read(activity.getContentResolver(), target);
         LinearLayout card = ColorSettingsStyle.card(activity, night);
@@ -61,25 +73,82 @@ final class OutlineControls {
         card.addView(toggle);
         mode = button(card, night);
         size = button(card, night);
-        dark = button(card, night);
-        light = button(card, night);
+        customColors = button(card, night);
+        customColors.setText(R.string.settings_outline_custom);
+        customColors.setOnClickListener(v -> {
+            finishEditing();
+            expanded = !expanded;
+            render();
+        });
+        backgrounds = new LinearLayout(activity);
+        int pad = dp(3);
+        backgrounds.setPadding(pad, pad, pad, pad);
+        backgrounds.setBackground(ColorSettingsStyle.round(activity, night ? 0xFF2A2340 : 0xFFF1EDFB, 999));
+        LinearLayout.LayoutParams backgroundParams = new LinearLayout.LayoutParams(-1, -2);
+        backgroundParams.topMargin = dp(8);
+        card.addView(backgrounds, backgroundParams);
+        dark = backgroundTab(R.string.settings_tab_dark, false);
+        light = backgroundTab(R.string.settings_tab_light, true);
+        editor = new PaletteColorEditor(activity, night, this::previewColor);
+        card.addView(editor);
+        saveColors = button(card, night);
+        saveColors.setText(R.string.settings_task_save);
+        ColorSettingsStyle.action(saveColors, night, true);
+        saveColors.setOnClickListener(v -> {
+            editor.finishEditing();
+            save(style(), true);
+        });
         toggle.setOnClickListener(v -> save(new OutlineStyle(toggle.isChecked(), current.mode(),
                 current.darkColor(), current.lightColor(), current.radius())));
         mode.setOnClickListener(v -> selectMode());
         size.setOnClickListener(v -> selectSize());
-        dark.setOnClickListener(v -> editColor(false));
-        light.setOnClickListener(v -> editColor(true));
         render();
     }
 
     OutlineStyle style() {
-        return current;
+        return new OutlineStyle(current.enabled(), current.mode(),
+                darkDraft == null ? current.darkColor() : darkDraft,
+                lightDraft == null ? current.lightColor() : lightDraft, current.radius());
+    }
+
+    void saveState(Bundle state) {
+        state.putBoolean("outline_expanded", expanded);
+        if (darkDraft != null) state.putInt("outline_dark", darkDraft);
+        if (lightDraft != null) state.putInt("outline_light", lightDraft);
+    }
+
+    void setPreviewBackground(boolean light) {
+        if (lightBackground == light) return;
+        editor.finishEditing();
+        lightBackground = light;
+        render();
+    }
+
+    void finishEditing() {
+        editor.finishEditing();
+    }
+
+    private void previewColor(int color) {
+        if (lightBackground) lightDraft = color == current.lightColor() ? null : color;
+        else darkDraft = color == current.darkColor() ? null : color;
+        updateSaveButton();
+        onPreviewChanged.run();
     }
 
     void reload() {
         if (saving) return;
         current = OutlineStyle.read(activity.getContentResolver(), target);
         render();
+    }
+
+    private TextView backgroundTab(int title, boolean light) {
+        TextView tab = new TextView(activity);
+        tab.setText(title);
+        tab.setTextSize(13);
+        tab.setFocusable(true);
+        tab.setOnClickListener(v -> setPreviewBackground(light));
+        backgrounds.addView(tab, new LinearLayout.LayoutParams(0, dp(42), 1));
+        return tab;
     }
 
     private Button button(LinearLayout parent, boolean night) {
@@ -97,8 +166,8 @@ final class OutlineControls {
         toggle.setEnabled(!saving);
         mode.setEnabled(!saving);
         size.setEnabled(!saving);
-        dark.setEnabled(!saving);
-        light.setEnabled(!saving);
+        customColors.setEnabled(!saving);
+        editor.setEnabled(!saving);
         mode.setText(activity.getString(R.string.settings_outline_mode,
                 activity.getString(MODES[current.mode()])));
         mode.setVisibility(current.enabled() ? View.VISIBLE : View.GONE);
@@ -106,10 +175,21 @@ final class OutlineControls {
                 activity.getString(SIZES[current.radius() - 1])));
         size.setVisibility(current.enabled() ? View.VISIBLE : View.GONE);
         boolean custom = current.enabled() && current.mode() == OutlineStyle.CUSTOM;
-        dark.setVisibility(custom ? View.VISIBLE : View.GONE);
-        light.setVisibility(custom ? View.VISIBLE : View.GONE);
-        dark.setText(activity.getString(R.string.settings_tab_dark) + "  " + hex(current.darkColor()));
-        light.setText(activity.getString(R.string.settings_tab_light) + "  " + hex(current.lightColor()));
+        customColors.setVisibility(custom ? View.VISIBLE : View.GONE);
+        customColors.setSelected(expanded);
+        editor.setVisibility(custom && expanded ? View.VISIBLE : View.GONE);
+        backgrounds.setVisibility(custom && expanded ? View.VISIBLE : View.GONE);
+        ColorSettingsStyle.segment(dark, night, !lightBackground);
+        ColorSettingsStyle.segment(light, night, lightBackground);
+        OutlineStyle colors = style();
+        editor.setColor(lightBackground ? colors.lightColor() : colors.darkColor());
+        updateSaveButton();
+    }
+
+    private void updateSaveButton() {
+        boolean custom = current.enabled() && current.mode() == OutlineStyle.CUSTOM;
+        saveColors.setVisibility(custom && expanded ? View.VISIBLE : View.GONE);
+        saveColors.setEnabled(!saving && (darkDraft != null || lightDraft != null));
     }
 
     private void selectMode() {
@@ -118,6 +198,7 @@ final class OutlineControls {
         new AlertDialog.Builder(activity).setTitle(R.string.settings_outline)
                 .setSingleChoiceItems(labels, current.mode(), (dialog, which) -> {
                     dialog.dismiss();
+                    if (which == OutlineStyle.CUSTOM) expanded = true;
                     save(new OutlineStyle(true, which, current.darkColor(), current.lightColor(), current.radius()));
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
@@ -134,50 +215,15 @@ final class OutlineControls {
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
-    private void editColor(boolean lightBackground) {
-        LinearLayout editor = new LinearLayout(activity);
-        editor.setOrientation(LinearLayout.VERTICAL);
-        editor.setPadding(dp(24), dp(12), dp(24), 0);
-        int initial = lightBackground ? current.lightColor() : current.darkColor();
-        HsvPickerView plane = new HsvPickerView(activity, HsvPickerView.MODE_SV);
-        HsvPickerView hue = new HsvPickerView(activity, HsvPickerView.MODE_HUE);
-        plane.setColor(initial);
-        hue.setColor(initial);
-        editor.addView(plane, new LinearLayout.LayoutParams(-1, dp(142)));
-        editor.addView(hue, new LinearLayout.LayoutParams(-1, dp(36)));
-        EditText input = new EditText(activity);
-        input.setSingleLine();
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
-        input.setContentDescription(activity.getString(R.string.settings_digit_hex));
-        input.setText(hex(initial));
-        editor.addView(input);
-        plane.setOnColorChanged(color -> input.setText(hex(color)));
-        hue.setOnColorChanged(color -> {
-            plane.setHue(hue.getHue());
-            input.setText(hex(plane.getColor()));
-        });
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(lightBackground ? R.string.settings_tab_light : R.string.settings_tab_dark)
-                .setView(editor)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.settings_task_save, null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String value = input.getText().toString();
-            if (!value.matches("#?[0-9A-Fa-f]{6}")) {
-                input.setError(activity.getString(R.string.settings_battery_invalid_hex));
-                return;
-            }
-            int color = Color.parseColor(value.startsWith("#") ? value : "#" + value);
-            dialog.dismiss();
-            save(new OutlineStyle(true, OutlineStyle.CUSTOM,
-                    lightBackground ? current.darkColor() : color,
-                    lightBackground ? color : current.lightColor(), current.radius()));
-        });
+    private void save(OutlineStyle next) {
+        editor.finishEditing();
+        save(next, false);
     }
 
-    private void save(OutlineStyle next) {
+    private void save(OutlineStyle next, boolean colors) {
         if (saving) return;
+        Integer savedDark = darkDraft;
+        Integer savedLight = lightDraft;
         if (current.equals(next)) {
             render();
             return;
@@ -194,6 +240,9 @@ final class OutlineControls {
                     if (!ok) {
                         current = previous;
                         Toast.makeText(activity, R.string.settings_write_failed, Toast.LENGTH_LONG).show();
+                    } else if (colors) {
+                        if (java.util.Objects.equals(darkDraft, savedDark)) darkDraft = null;
+                        if (java.util.Objects.equals(lightDraft, savedLight)) lightDraft = null;
                     }
                     render();
                     onPreviewChanged.run();
@@ -204,7 +253,4 @@ final class OutlineControls {
         return ColorSettingsStyle.dp(activity, value);
     }
 
-    private static String hex(int color) {
-        return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
-    }
 }

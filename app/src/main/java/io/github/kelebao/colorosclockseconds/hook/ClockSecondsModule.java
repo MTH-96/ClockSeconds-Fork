@@ -4208,7 +4208,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static int gradientRawStart(int[] colors, int systemTextColor, TextView view) {
         PaletteBank.Palette palette = clockPalette(view, systemTextColor);
-        if (palette != null) return palette.at(0);
+        if (palette != null) return palette.gradientEdge(false);
         boolean useLight = useLightPalette(systemTextColor, view);
         int start = ClockSecondsConfig.resolvePaletteColor(sGradientStart, sGradStartLight, useLight);
         return start == ClockSecondsConfig.GRADIENT_COLOR_AUTO
@@ -4221,7 +4221,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static int gradientRawEnd(int[] colors, int systemTextColor, TextView view) {
         PaletteBank.Palette palette = clockPalette(view, systemTextColor);
-        if (palette != null) return palette.at(palette.size() - 1);
+        if (palette != null) return palette.gradientEdge(true);
         boolean useLight = useLightPalette(systemTextColor, view);
         int end = ClockSecondsConfig.resolvePaletteColor(sGradientEnd, sGradEndLight, useLight);
         int last = colors.length - 1;
@@ -4237,7 +4237,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static int[] gradientStops(int startColor, int endColor,
                                        int systemTextColor, TextView view) {
         PaletteBank.Palette palette = clockPalette(view, systemTextColor);
-        if (palette != null) return palette.toArray();
+        if (palette != null) return palette.gradientColors();
         // U-20261125 vc447: scheme B only corrected the two endpoints before; the shader's
         // interpolated middle colours were never adapted, so on clashing pages the middle
         // digits / icon row stayed pale. Densely sample the whole band and adapt EVERY stop.
@@ -8104,7 +8104,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static PaletteBank.Palette clockPalette(TextView view, int systemTextColor) {
-        return CLOCK_PALETTES.colors(systemTextColor, view != null && view == sPaletteSceneClock.get());
+        return CLOCK_PALETTES.colors(systemTextColor, view != null && view == sPaletteSceneClock.get(), sGradientOn);
     }
 
     private static PaletteBank.Palette statusPalette(RuntimePalette palette) {
@@ -8149,7 +8149,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             ICON_PALETTES.clearScene();
         }
         int systemTextColor = clock.getCurrentTextColor();
-        if (CLOCK_PALETTES.enabled() && CLOCK_PALETTES.resolve(systemTextColor, opaqueBackdrop(clock))) {
+        if (CLOCK_PALETTES.enabled() && CLOCK_PALETTES.resolve(systemTextColor,
+                opaqueBackdrop(clock), sGradientOn)) {
             refreshClockNow();
             clock.invalidate();
         }
@@ -9679,9 +9680,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int start, end;
         PaletteBank.Palette inherited = clockPalette(clock, sysText);
         if (inherited != null) {
-            start = inherited.at(sGradientOn ? 0 : inherited.size() - 1);
-            end = inherited.at(sGradientOn ? inherited.size() - 1 : 0);
-            stops = sGradientOn ? inherited.toArray() : new int[]{start, end};
+            start = sGradientOn ? inherited.gradientEdge(false) : inherited.at(inherited.size() - 1);
+            end = sGradientOn ? inherited.gradientEdge(true) : inherited.at(0);
+            stops = sGradientOn ? inherited.gradientColors() : new int[]{start, end};
         } else if (sGradientOn) {
             int rawStart = gradientRawStart(colors, sysText, clock);
             int rawEnd = gradientRawEnd(colors, sysText, clock);

@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -27,6 +28,35 @@ public class PaletteBankTest {
             assertEquals(initial.slot(true, 0), reloaded.slot(true, 0));
             assertNull(PaletteBank.decode(target, "0,0;malformed").active(false));
         }
+    }
+
+    @Test
+    public void readsVc621ClockSlotsAndPreservesTheirGradientWhenDigitsChange() {
+        int[] old = {0xFF102030, 0xFF203040, 0xFF304050, 0xFF405060, 0xFF506070, 0xFF607080};
+        String slot = "-15720400,-14667712,-13615024,-12562336,-11509648,-10456960";
+        PaletteBank bank = PaletteBank.decode(PaletteBank.Target.CLOCK, "0,2" + (";" + slot).repeat(6));
+        assertArrayEquals(old, bank.active(true).gradientColors());
+        int[] digits = bank.active(true).toArray();
+        digits[0] = 0xFF00FF00;
+        PaletteBank changed = bank.withSlot(true, 2, new PaletteBank.Palette(digits).withGradient(old));
+        PaletteBank reloaded = PaletteBank.decode(PaletteBank.Target.CLOCK, changed.encode());
+        assertArrayEquals(digits, reloaded.active(true).toArray());
+        assertArrayEquals(old, reloaded.active(true).gradientColors());
+        assertArrayEquals(old, reloaded.active(false).toArray());
+    }
+
+    @Test
+    public void checksTheColorsActuallyUsedByTheClockMode() {
+        PaletteBank.Target target = PaletteBank.Target.CLOCK;
+        PaletteBank.Palette digits = new PaletteBank.Palette(
+                0xFF171717, 0xFF171717, 0xFF171717, 0xFF171717, 0xFF171717, 0xFF171717);
+        PaletteBank bank = PaletteBank.defaults(target)
+                .withSlot(true, 0, digits.withGradient(0xFFFFFFFF, 0xFFFFEEEE))
+                .withSlot(true, 1, digits.withGradient(0xFF203040, 0xFF303030))
+                .withSelection(true, 0);
+        assertEquals(bank.slot(true, 0), bank.forBackground(true, 0xFFFFFFFF, false));
+        assertEquals(bank.slot(true, 1), bank.forBackground(true, 0xFFFFFFFF, true));
+        assertEquals(bank.slot(true, 0), PaletteBank.decode(target, bank.encode()).active(true));
     }
 
     @Test

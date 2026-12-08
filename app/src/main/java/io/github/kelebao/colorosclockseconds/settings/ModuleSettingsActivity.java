@@ -6960,7 +6960,7 @@ public final class ModuleSettingsActivity extends Activity {
             ((SettingsPreviewClock) previewView).setGradientDirection(mCfgGradientDir);
             ((SettingsPreviewClock) previewView).setGradientShift(gradXOffUse);
             if (bank != null) {
-                ((SettingsPreviewClock) previewView).setGradientColors(bank.toArray());
+                ((SettingsPreviewClock) previewView).setGradientColors(bank.gradientColors());
             } else {
                 ((SettingsPreviewClock) previewView).setGradientColors(
                         adaptPreviewColor(gradientTargetColor(0)), adaptPreviewColor(gradientTargetColor(1)));
