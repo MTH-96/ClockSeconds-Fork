@@ -28,7 +28,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -581,40 +580,6 @@ public class AdvancedSettingsActivity extends Activity {
                 .show();
     }
 
-    /** t26④：圆圈「?」帮助图标（样式复刻自适应卡 mHelpIcon），点击/长按都触发提示。 */
-    private TextView makeHelpIcon(android.view.View.OnClickListener onClick) {
-        TextView help = new TextView(this);
-        help.setText("?");
-        help.setTextSize(12f);
-        help.setTypeface(Typeface.create("sans-serif-bold", Typeface.NORMAL));
-        help.setTextColor(accent());
-        GradientDrawable qbg = new GradientDrawable();
-        qbg.setCornerRadius(dp(999));
-        qbg.setColor(isNight() ? 0x5CA98CFF : 0x1F6C4CF1);
-        qbg.setStroke(dp(1), isNight() ? 0xFFA98CFF : 0xFF6C4CF1);
-        help.setBackground(qbg);
-        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(17), dp(17));
-        qlp.leftMargin = dp(6);
-        help.setLayoutParams(qlp);
-        help.setPadding(0, 0, 0, 1);
-        help.setGravity(Gravity.CENTER);
-        help.setOnClickListener(onClick);
-        help.setOnLongClickListener(v -> {
-            onClick.onClick(v);
-            return true;
-        });
-        return help;
-    }
-
-    /** t26④：预设帮助弹窗——长按预设颜色可重命名或删除。 */
-    private void showPresetHelp() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.settings_preset_title)
-                .setMessage(R.string.settings_preset_help)
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
-    }
-
     private void setLightMode(boolean light) {
         if (mLightMode == light) {
             return;
@@ -900,22 +865,9 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     private void buildPaletteCard(LinearLayout card, Bundle state) {
-        // t20③：「+ 保存当前」从「我的预设」标题行移到「调色盘」标题行右侧（两页通用）
-        LinearLayout titleRow = new LinearLayout(this);
-        titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this);
-        title.setText(R.string.settings_palette_title);
-        title.setTextSize(15f);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setTextColor(text());
-        titleRow.addView(title);
-        View spacer = new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        titleRow.addView(spacer);
-        titleRow.addView(makePillButton("+ " + getString(R.string.settings_preset_save),
-                v -> saveCurrentColors((editingPalette() != null || mAdaptiveColor) && mLightMode)));
-        card.addView(titleRow);
+        TextView save = ColorPresetViews.pill(this, isNight(), "+ " + getString(R.string.settings_preset_save),
+                v -> saveCurrentColors((editingPalette() != null || mAdaptiveColor) && mLightMode));
+        card.addView(ColorPresetViews.heading(this, isNight(), R.string.settings_palette_title, save));
         mPaletteBank = new PaletteBankControls(this, card, isNight(), mLightMode,
                 PaletteBank.Target.CLOCK, mGradPage, state, this::endHexEditing, this::refreshPaletteEditor);
 
@@ -1518,10 +1470,6 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     /** t34 F31-3：返回写盘是否成功，供调用方在确认后提示。 */
-    private boolean storePresets(List<Preset> dark, List<Preset> light) {
-        return storePresets(this, dark, light);
-    }
-
     private static boolean storePresets(Context context, List<Preset> dark, List<Preset> light) {
         org.json.JSONObject root = new org.json.JSONObject();
         try {
@@ -1604,43 +1552,15 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     private void buildPresetCard(LinearLayout card) {
-        // 标题行 = 名称 + ? 帮助 + 弹性空隙 + 「› 更多」（t20③：「+ 保存当前」已移至「调色盘」标题行，
-        // 本行只留全量管理入口；按钮仍常驻标题行右侧，不放横滑容器末尾）。
-        LinearLayout titleRow = new LinearLayout(this);
-        titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this);
-        title.setText(R.string.settings_preset_title);
-        title.setTextSize(15f);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setTextColor(text());
-        titleRow.addView(title);
-        // t26④：长按预设可重命名/删除的帮助「?」（样式与自适应卡 mHelpIcon 一致）
-        TextView presetHelp = makeHelpIcon(v -> showPresetHelp());
-        titleRow.addView(presetHelp);
-        View spacer = new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        titleRow.addView(spacer);
-        TextView more = makePillButton("› " + getString(R.string.settings_preset_more),
+        TextView more = ColorPresetViews.pill(this, isNight(), "› " + getString(R.string.settings_preset_more),
                 v -> openAllPresets());
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        mlp.leftMargin = dp(6);
-        more.setLayoutParams(mlp);
-        titleRow.addView(more);
-        card.addView(titleRow);
-
-        // f12-3：删除说明行及其右侧第二枚「保存当前配色」胶囊——与标题行常驻
-        // 「+ 保存当前」「› 更多」重复，且小屏上胶囊遮挡说明文字。保存入口只在标题行。
+        card.addView(ColorPresetViews.heading(this, isNight(), R.string.settings_preset_title, more));
 
         mPresetWrap = new LinearLayout(this);
         mPresetWrap.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
-        mPresetWrap.setLayoutParams(lp);
-        card.addView(mPresetWrap);
-
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(10);
+        card.addView(mPresetWrap, params);
         rebuildPresetRows();
     }
 
@@ -1649,138 +1569,19 @@ public class AdvancedSettingsActivity extends Activity {
             rebuildAllPresets();
             return;
         }
-        mPresetWrap.removeAllViews();
-        List<Preset>[] all = loadAllPresets();
-        // U-20261115⑰：单色页只显示单色预设、渐变页只显示渐变预设；分组标题计数随之过滤。
-        mPresetWrap.addView(presetGroupLabel(filteredPresets(all[0]), R.string.settings_preset_group_dark, true));
-        // 横滑区（R2.1）：每组一条 HorizontalScrollView，4 组完整 + 第 5 组露边表示可滑。
-        mPresetWrap.addView(presetScroller(presetChips(all[0], false)));
-        mPresetWrap.addView(presetGroupLabel(filteredPresets(all[1]), R.string.settings_preset_group_light, false));
-        mPresetWrap.addView(presetScroller(presetChips(all[1], true)));
+        ColorPresetViews.fillRows(mPresetWrap, isNight(), mGradPage, (preset, light) -> {
+            if (!presetApplicable(preset, light)) return;
+            if (preset.grad != null) applyGradPreset(preset.grad, preset.dir);
+            else applyPreset(preset.colors);
+        }, (light, index) -> showPresetActions(this, light, index, this::rebuildPresetRows));
     }
 
-    /** 把一组色片装进横滑容器：去左右裁切，尾部自然露边。 */
-    private HorizontalScrollView presetScroller(LinearLayout content) {
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setClipChildren(false);
-        hs.setClipToPadding(false);
-        hs.addView(content);
-        hs.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return hs;
-    }
-
-    private TextView presetGroupLabel(List<Preset> list, int titleRes, boolean dark) {
-        TextView l = new TextView(this);
-        l.setText(getString(titleRes) + " · " + list.size());
-        l.setTextSize(12f);
-        l.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        l.setTextColor(text());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dark ? 0 : dp(14);
-        lp.bottomMargin = dp(8);
-        l.setLayoutParams(lp);
-        return l;
-    }
-
-    /** U-20261115⑰：当前页（单色/渐变）可显示的预设子集，供分组标题计数。 */
-    private List<Preset> filteredPresets(List<Preset> list) {
-        List<Preset> out = new ArrayList<>();
-        for (Preset p : list) {
-            if ((p.grad != null) == mGradPage) {
-                out.add(p);
-            }
+    private int countPresets(List<Preset> presets) {
+        int count = 0;
+        for (Preset preset : presets) {
+            if ((preset.grad != null) == mGradPage) count++;
         }
-        return out;
-    }
-
-    /** 一组预设色片：六格渐变方块，点击整组应用，长按删除。
-     *  U-20261115⑰：只显示与当前页同类型的预设（单色页只显单色、渐变页只显渐变）；
-     *  倒序遍历＝最新保存的排最前；chipIndex 仍为全量列表真实索引，重命名/删除按索引定位不受影响。 */
-    private LinearLayout presetChips(List<Preset> list, boolean light) {
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.HORIZONTAL);
-        wrap.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        for (int i = list.size() - 1; i >= 0; i--) {
-            final Preset p = list.get(i);
-            if ((p.grad != null) != mGradPage) {
-                continue;   // ⑰ 单色页跳过渐变预设，渐变页跳过单色预设
-            }
-            LinearLayout chip = new LinearLayout(this);
-            chip.setOrientation(LinearLayout.VERTICAL);
-            chip.setGravity(Gravity.CENTER_HORIZONTAL);
-            LinearLayout box = new LinearLayout(this);
-            box.setOrientation(LinearLayout.HORIZONTAL);
-            // 渐变预设画 4 段色标长条；旧预设按 6 位逐位色块。
-            // f12-2 重修（t18）：改用单 View 自绘等分色条——多 swatch 方案在真机上
-            // 只渲染首段（其余空心），自绘 onSizeChanged 后按实际宽等分，必定铺满。
-            // AUTO 色标按首尾插值回落（-1 直接 setColor 会变白/透明）。
-            box.addView(presetBarView(this, p));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    dp(48), dp(30));
-            blp.leftMargin = dp(4);
-            blp.rightMargin = dp(4);
-            blp.topMargin = dp(4);
-            box.setLayoutParams(blp);
-            GradientDrawable bb = new GradientDrawable();
-            bb.setCornerRadius(dp(11));
-            bb.setStroke(dp(1.5f), accent());
-            bb.setColor(0x00000000);
-            box.setBackground(bb);
-            box.setClipToOutline(true);   // f12-2：圆角裁切内部色条
-            chip.addView(box);
-
-            TextView name = new TextView(this);
-            name.setText(p.name);
-            name.setTextSize(9f);
-            name.setTextColor(text2());
-            name.setPadding(0, dp(5), 0, 0);
-            chip.addView(name);
-
-            chip.setClickable(true);
-            chip.setFocusable(true);
-            chip.setOnClickListener(v -> {
-                if (!presetApplicable(p, light)) {
-                    return;
-                }
-                if (p.grad != null) {
-                    applyGradPreset(p.grad, p.dir);
-                } else {
-                    applyPreset(p.colors);
-                }
-            });
-            // t26③：主横滑 chip 长按与全量页 cell 统一为「重命名 / 删除」菜单。
-            // t34 F31-3：按索引定位——闭包 p 是某次 loadAllPresets() 的实例，写盘路径再 load 时
-            // 引用不同，remove/== 永不命中造成假成功；索引跨重建始终有效。
-            final int chipIndex = i;
-            chip.setOnLongClickListener(v -> {
-                showPresetActions(light, chipIndex);
-                return true;
-            });
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp.leftMargin = dp(4);
-            clp.rightMargin = dp(4);
-            clp.topMargin = dp(4);
-            chip.setLayoutParams(clp);
-            wrap.addView(chip);
-        }
-
-        // ⑰ 本组当前页类型无预设时给占位提示，避免留白（全部预设仍可在「› 更多」全量页查看）。
-        if (wrap.getChildCount() == 0) {
-            TextView empty = new TextView(this);
-            empty.setText(R.string.settings_preset_empty);
-            empty.setTextSize(12f);
-            empty.setTextColor(text2());
-            empty.setPadding(dp(6), dp(8), dp(6), dp(2));
-            wrap.addView(empty);
-        }
-
-        // 新建入口已移至「我的预设」标题行右侧常驻胶囊（R2.1），横滑区只放已存预设。
-        return wrap;
+        return count;
     }
 
     /** f12-2：渐变预设渲染色——AUTO(-1)/FOLLOW(0) 色标按 start→end 线性插值回落，条形不再空白/透明。 */
@@ -1979,25 +1780,44 @@ public class AdvancedSettingsActivity extends Activity {
     }
 
     /** t34 F31-3：删除按索引定位；写盘确认成功后才提示，避免假成功。 */
-    private void deletePreset(boolean light, int index) {
-        List<Preset>[] all = loadAllPresets();
+    private static void deletePreset(Context context, boolean light, int index, Runnable refresh) {
+        List<Preset>[] all = loadPresets(context);
         List<Preset> group = light ? all[1] : all[0];
         if (index < 0 || index >= group.size()) {
             return;   // 菜单弹出后预设可能已被删除
         }
         group.remove(index);
-        if (storePresets(all[0], all[1])) {
-            rebuildPresetRows();
-            toast(R.string.settings_preset_deleted);
+        if (storePresets(context, all[0], all[1])) {
+            refresh.run();
+            Toast.makeText(context, R.string.settings_preset_deleted, Toast.LENGTH_SHORT).show();
         } else {
-            toast(R.string.settings_preset_save_failed);
+            Toast.makeText(context, R.string.settings_preset_save_failed, Toast.LENGTH_SHORT).show();
         }
     }
 
     // ---------------- ③b 全量预设管理页（t5） ----------------
 
     private static final String EXTRA_PICK_PRESET = "pick_preset";
+    private static final String EXTRA_BROWSE_PRESETS = "browse_presets";
     private static final int PICK_PRESET = 101;
+
+    static Intent presetPicker(Context context, boolean gradient, boolean light, boolean browseOnly) {
+        return new Intent(context, AdvancedSettingsActivity.class)
+                .putExtra(EXTRA_PAGE, gradient ? PAGE_ALL_GRAD : PAGE_ALL)
+                .putExtra(EXTRA_PICK_PRESET, true)
+                .putExtra(EXTRA_BROWSE_PRESETS, browseOnly)
+                .putExtra(KEY_EDIT_LIGHT, light);
+    }
+
+    static Preset selectedPreset(Intent result) {
+        if (result == null) return null;
+        int[] colors = result.getIntArrayExtra("preset_colors");
+        int[] gradient = result.getIntArrayExtra("preset_gradient");
+        if (colors == null || colors.length < 2 || (gradient != null && gradient.length != GRAD_UI_STOPS)) return null;
+        Integer middle = result.hasExtra("preset_middle") ? result.getIntExtra("preset_middle", 0) : null;
+        return new Preset(result.getStringExtra("preset_name"), colors, gradient,
+                result.getIntExtra("preset_direction", -1), middle);
+    }
 
     private void openAllPresets() {
         // U-20261115⑰b：按来源页（单色/渐变）传类型，全量页沿用同一过滤语义。
@@ -2038,11 +1858,11 @@ public class AdvancedSettingsActivity extends Activity {
         List<Preset>[] all = loadAllPresets();
 
         // U-20261115⑰b：全量页同样只显示当前页类型的预设（单色页只显单色、渐变页只显渐变）。
-        mAllWrap.addView(presetGroupLabel(filteredPresets(all[0]), R.string.settings_preset_group_dark, true));
+        mAllWrap.addView(ColorPresetViews.groupHeading(this, isNight(), countPresets(all[0]), false));
         mAllWrap.addView(presetGrid(all[0], false));
         mAllWrap.addView(saveDashedButton(false));
 
-        mAllWrap.addView(presetGroupLabel(filteredPresets(all[1]), R.string.settings_preset_group_light, false));
+        mAllWrap.addView(ColorPresetViews.groupHeading(this, isNight(), countPresets(all[1]), true));
         mAllWrap.addView(presetGrid(all[1], true));
         mAllWrap.addView(saveDashedButton(true));
     }
@@ -2123,7 +1943,9 @@ public class AdvancedSettingsActivity extends Activity {
         box.setLayoutParams(blp);
         cell.addView(box);
 
-        boolean active = isPresetActive(p, light);
+        boolean picking = getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false);
+        boolean browsing = getIntent().getBooleanExtra(EXTRA_BROWSE_PRESETS, false);
+        boolean active = !picking && isPresetActive(p, light);
         TextView name = new TextView(this);
         name.setText(active
                 ? getString(R.string.settings_preset_in_use)
@@ -2136,15 +1958,18 @@ public class AdvancedSettingsActivity extends Activity {
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         cell.addView(name);
 
+        if (browsing) return cell;
         cell.setClickable(true);
         cell.setFocusable(true);
         cell.setOnClickListener(v -> {
             if (!presetApplicable(p, light)) {
                 return;
             }
-            if (getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false)) {
-                setResult(RESULT_OK, new Intent().putExtra("preset_colors", p.colors)
-                        .putExtra("preset_gradient", p.grad).putExtra("preset_direction", p.dir));
+            if (picking) {
+                Intent result = new Intent().putExtra("preset_name", p.name).putExtra("preset_colors", p.colors)
+                        .putExtra("preset_gradient", p.grad).putExtra("preset_direction", p.dir);
+                if (p.middle != null) result.putExtra("preset_middle", p.middle.intValue());
+                setResult(RESULT_OK, result);
                 finish();
                 return;
             }
@@ -2156,7 +1981,7 @@ public class AdvancedSettingsActivity extends Activity {
         });
         // t34 F31-3：长按按索引定位（与横滑 chip 一致），不再依赖跨重建的 Preset 引用。
         cell.setOnLongClickListener(v -> {
-            showPresetActions(light, index);
+            showPresetActions(this, light, index, this::rebuildPresetRows);
             return true;
         });
         return cell;
@@ -2227,17 +2052,17 @@ public class AdvancedSettingsActivity extends Activity {
 
     /** 长按菜单：重命名 / 删除。 */
     /** t34 F31-3：菜单改为按 (light, index) 定位——闭包引用跨 loadAllPresets() 重建后失效。 */
-    private void showPresetActions(final boolean light, final int index) {
+    static void showPresetActions(Context context, boolean light, int index, Runnable refresh) {
         final String[] items = {
-                getString(R.string.settings_preset_rename),
-                getString(R.string.settings_preset_delete)
+                context.getString(R.string.settings_preset_rename),
+                context.getString(R.string.settings_preset_delete)
         };
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(context)
                 .setItems(items, (d, w) -> {
                     if (w == 0) {
-                        showRenameDialog(light, index);
+                        showRenameDialog(context, light, index, refresh);
                     } else {
-                        deletePreset(light, index);
+                        deletePreset(context, light, index, refresh);
                     }
                 })
                 .show();
@@ -2245,19 +2070,19 @@ public class AdvancedSettingsActivity extends Activity {
 
     /** 重命名对话框：单行输入，确认后写回对应分组。 */
     /** t34 F31-3：重命名按索引定位；写盘确认成功后才提示，避免假成功。 */
-    private void showRenameDialog(final boolean light, final int index) {
-        List<Preset>[] all = loadAllPresets();
+    private static void showRenameDialog(Context context, boolean light, int index, Runnable refresh) {
+        List<Preset>[] all = loadPresets(context);
         List<Preset> group = light ? all[1] : all[0];
         if (index < 0 || index >= group.size()) {
             return;   // 菜单弹出后预设可能已被删除
         }
         final Preset p = group.get(index);
-        final EditText input = new EditText(this);
+        final EditText input = new EditText(context);
         input.setText(p.name);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setSelection(input.getText().length());
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(context)
                 .setTitle(R.string.settings_preset_rename)
                 .setView(input)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
@@ -2265,18 +2090,18 @@ public class AdvancedSettingsActivity extends Activity {
                     if (name.isEmpty()) {
                         return;
                     }
-                    List<Preset>[] fresh = loadAllPresets();
+                    List<Preset>[] fresh = loadPresets(context);
                     List<Preset> g = light ? fresh[1] : fresh[0];
                     if (index < 0 || index >= g.size()) {
                         return;   // 二次校验
                     }
                     Preset old = g.get(index);
                     g.set(index, new Preset(name, old.colors, old.grad, old.dir, old.middle));
-                    if (storePresets(fresh[0], fresh[1])) {
-                        rebuildPresetRows();
-                        toast(R.string.settings_preset_saved);
+                    if (storePresets(context, fresh[0], fresh[1])) {
+                        refresh.run();
+                        Toast.makeText(context, R.string.settings_preset_saved, Toast.LENGTH_SHORT).show();
                     } else {
-                        toast(R.string.settings_preset_save_failed);
+                        Toast.makeText(context, R.string.settings_preset_save_failed, Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -2306,24 +2131,6 @@ public class AdvancedSettingsActivity extends Activity {
         add.setOnClickListener(v -> saveCurrentColors(light));
         if (getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false)) add.setVisibility(View.GONE);
         return add;
-    }
-
-    /** 标题行常驻胶囊按钮：描边胶囊统一样式（保存/更多）。 */
-    private TextView makePillButton(String label, android.view.View.OnClickListener l) {
-        TextView b = new TextView(this);
-        b.setText(label);
-        b.setTextSize(11f);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        b.setTextColor(accent());
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(999));
-        bg.setStroke(dp(1), accent());
-        b.setBackground(bg);
-        b.setPadding(dp(11), dp(5), dp(11), dp(5));
-        b.setClickable(true);
-        b.setFocusable(true);
-        b.setOnClickListener(l);
-        return b;
     }
 
     // ---------------- ④ 渐变方向（t20：方向选择已迁入调色盘卡，此处仅状态刷新与写键） ----------------

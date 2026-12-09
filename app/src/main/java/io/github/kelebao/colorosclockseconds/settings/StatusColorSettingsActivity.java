@@ -25,7 +25,6 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -33,7 +32,6 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.List;
 
 import io.github.kelebao.colorosclockseconds.BatteryColors;
 import io.github.kelebao.colorosclockseconds.BatteryGradients;
@@ -45,6 +43,7 @@ import io.github.kelebao.colorosclockseconds.R;
 /** Full-screen battery and notification appearance settings. */
 public final class StatusColorSettingsActivity extends Activity {
     static final String EXTRA_BATTERY = "battery";
+    private static final int PICK_SHARED_PRESET = 102;
 
     private static final int[] BATTERY_RANGES = {R.string.settings_battery_range_low,
             R.string.settings_battery_range_medium, R.string.settings_battery_range_high};
@@ -399,7 +398,9 @@ public final class StatusColorSettingsActivity extends Activity {
 
     private void buildColorPalette(LinearLayout content, Bundle state) {
         LinearLayout card = card(content);
-        addHeading(card, R.string.settings_palette_title);
+        savePreset = ColorPresetViews.pill(this, night, "+ " + getString(R.string.settings_preset_save),
+                v -> saveCurrentPreset());
+        card.addView(ColorPresetViews.heading(this, night, R.string.settings_palette_title, savePreset));
         paletteBank = new PaletteBankControls(this, card, night, lightPreview,
                 batteryPage ? PaletteBank.Target.BATTERY : PaletteBank.Target.ICONS, false, state,
                 () -> colorEditor.finishEditing(), this::onPaletteChanged);
@@ -444,7 +445,7 @@ public final class StatusColorSettingsActivity extends Activity {
         colorEditor = new PaletteColorEditor(this, night, this::pickColor);
         colorTargets.addView(colorEditor);
         directionRow = new GradientDirectionRow(this, night, direction -> {
-            if (isFollowingClock()) return;
+            if (isPaletteReadOnly()) return;
             colorEditor.finishEditing();
             applyPaletteDirection(direction);
         });
@@ -525,8 +526,8 @@ public final class StatusColorSettingsActivity extends Activity {
         return !paletteBank.editingSlot() && (!batteryPage || mode == BatteryColors.GRADIENT);
     }
 
-    private boolean isFollowingClock() {
-        return !batteryPage && (shadeClock.isChecked() || statusIcons.isChecked());
+    private boolean isPaletteReadOnly() {
+        return !batteryPage && statusIcons.isChecked();
     }
 
     private boolean editsClockDirection() {
@@ -542,7 +543,8 @@ public final class StatusColorSettingsActivity extends Activity {
             directionRow.select(iconGradientDirection(true), 0, ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
             return;
         }
-        int inherited = usesRangeGradients() || alternate ? 0 : R.string.settings_battery_color_gradient;
+        int inherited = batteryPage && !usesRangeGradients() && !alternate
+                ? R.string.settings_battery_color_gradient : 0;
         int fallback = inherited == 0 ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL
                 : PaletteBank.INHERIT_DIRECTION;
         directionRow.select(paletteBank.direction(fallback), inherited, iconGradientDirection(true));
@@ -595,7 +597,7 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void refreshColorEditor() {
-        boolean editable = !isFollowingClock();
+        boolean editable = !isPaletteReadOnly();
         paletteBank.setEditable(editable);
         int[] colors = editorColors();
         if (batteryPage) {
@@ -630,7 +632,7 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void pickColor(int color) {
-        if (isFollowingClock()) return;
+        if (isPaletteReadOnly()) return;
         if (gradientPage && (paletteBank.editingSlot() || usesRangeGradients())) {
             int[] pair = editorColors();
             pair[range] = color;
@@ -667,7 +669,7 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void selectSwatch(int index) {
-        if (isFollowingClock() || range == index) return;
+        if (isPaletteReadOnly() || range == index) return;
         colorEditor.finishEditing();
         range = index;
         refreshColorEditor();
@@ -692,7 +694,7 @@ public final class StatusColorSettingsActivity extends Activity {
                         : i == colors.length - 1 ? getString(R.string.settings_gradient_end)
                         : getString(R.string.settings_palette_color_number, i + 1);
                 stop.setContentDescription(name + " " + PaletteColorEditor.hexRgb(color));
-                stop.showColor(color, !isFollowingClock() && range == i);
+                stop.showColor(color, !isPaletteReadOnly() && range == i);
             }
             return;
         }
@@ -714,67 +716,55 @@ public final class StatusColorSettingsActivity extends Activity {
 
     private void buildSavedPresets(LinearLayout content) {
         LinearLayout card = card(content);
-        addHeading(card, R.string.settings_preset_title);
-        savePreset = label(getString(R.string.settings_preset_save), 13);
-        ColorSettingsStyle.action(savePreset, night, false);
-        savePreset.setMinHeight(dp(44));
-        savePreset.setOnClickListener(v -> saveCurrentPreset());
-        card.addView(savePreset);
+        TextView more = ColorPresetViews.pill(this, night, "› " + getString(R.string.settings_preset_more),
+                v -> openSavedPresets());
+        card.addView(ColorPresetViews.heading(this, night, R.string.settings_preset_title, more));
         savedPresets = column();
-        card.addView(savedPresets);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(10);
+        card.addView(savedPresets, params);
         AdvancedSettingsActivity.seedDefaultPresetsIfNeeded(this);
     }
 
-    private void refreshSavedPresets() {
-        savedPresets.removeAllViews();
-        boolean editable = !isFollowingClock() && editorColors() != null;
-        savePreset.setEnabled(editable);
-        savePreset.setAlpha(editable ? 1f : 0.45f);
-        List<AdvancedSettingsActivity.Preset>[] groups = AdvancedSettingsActivity.loadPresets(this);
-        addPresetGroup(groups[0], false, editable);
-        addPresetGroup(groups[1], true, editable);
+    private boolean canApplyPreset() {
+        return !isPaletteReadOnly() && editorColors() != null;
     }
 
-    private void addPresetGroup(List<AdvancedSettingsActivity.Preset> presets, boolean light, boolean editable) {
-        LinearLayout chips = new LinearLayout(this);
-        int count = 0;
-        for (int i = presets.size() - 1; i >= 0; i--) {
-            AdvancedSettingsActivity.Preset preset = presets.get(i);
-            if ((preset.grad != null) != gradientPage) continue;
-            count++;
-            LinearLayout chip = column();
-            chip.setGravity(Gravity.CENTER_HORIZONTAL);
-            chip.setPadding(dp(4), dp(4), dp(4), dp(4));
-            LinearLayout swatch = new LinearLayout(this);
-            swatch.setBackground(ColorSettingsStyle.round(this, 0x00000000, 9));
-            swatch.setClipToOutline(true);
-            swatch.addView(AdvancedSettingsActivity.presetBarView(this, preset));
-            chip.addView(swatch, new LinearLayout.LayoutParams(dp(60), dp(30)));
-            TextView name = label(preset.name, 11);
-            name.setSingleLine(true);
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            name.setGravity(Gravity.CENTER);
-            chip.addView(name, new LinearLayout.LayoutParams(dp(66), -2));
-            if (editable && light == lightPreview) {
-                chip.setFocusable(true);
-                chip.setOnClickListener(v -> applySavedPreset(preset));
-            }
-            chips.addView(chip);
+    private void refreshSavedPresets() {
+        boolean editable = canApplyPreset();
+        savePreset.setEnabled(editable);
+        savePreset.setAlpha(editable ? 1f : 0.45f);
+        ColorPresetViews.fillRows(savedPresets, night, gradientPage,
+                editable ? this::applyPresetForBackground : null,
+                isPaletteReadOnly() ? null : (light, index) ->
+                        AdvancedSettingsActivity.showPresetActions(this, light, index, this::refreshSavedPresets));
+    }
+
+    private void applyPresetForBackground(AdvancedSettingsActivity.Preset preset, boolean light) {
+        if (light != lightPreview) {
+            Toast.makeText(this, R.string.settings_preset_incompatible, Toast.LENGTH_SHORT).show();
+            return;
         }
-        TextView title = label(getString(light ? R.string.settings_preset_group_light
-                : R.string.settings_preset_group_dark) + " · " + count, 13);
-        title.setPadding(0, dp(10), 0, dp(4));
-        savedPresets.addView(title);
-        if (count != 0) {
-            HorizontalScrollView scroller = new HorizontalScrollView(this);
-            scroller.setHorizontalScrollBarEnabled(false);
-            scroller.addView(chips);
-            savedPresets.addView(scroller);
-        }
+        applySavedPreset(preset);
+    }
+
+    private void openSavedPresets() {
+        colorEditor.finishEditing();
+        boolean browseOnly = !canApplyPreset();
+        Intent library = AdvancedSettingsActivity.presetPicker(this, gradientPage, lightPreview, browseOnly);
+        startActivityForResult(library, PICK_SHARED_PRESET);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_SHARED_PRESET || resultCode != RESULT_OK) return;
+        AdvancedSettingsActivity.Preset preset = AdvancedSettingsActivity.selectedPreset(data);
+        if (preset != null && (preset.grad != null) == gradientPage) applySavedPreset(preset);
     }
 
     private void saveCurrentPreset() {
-        if (isFollowingClock()) return;
+        if (isPaletteReadOnly()) return;
         colorEditor.finishEditing();
         int[] colors = editorColors();
         if (colors == null) return;
@@ -797,7 +787,7 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void applySavedPreset(AdvancedSettingsActivity.Preset preset) {
-        if (isFollowingClock()) return;
+        if (isPaletteReadOnly()) return;
         int[] target = editorColors();
         if (target == null) return;
         colorEditor.finishEditing();
@@ -1046,12 +1036,6 @@ public final class StatusColorSettingsActivity extends Activity {
         row.addView(input, new LinearLayout.LayoutParams(dp(74), -2));
         parent.addView(row);
         return input;
-    }
-
-    private void addHeading(LinearLayout parent, int title) {
-        TextView heading = label(getString(title), 17);
-        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        parent.addView(heading);
     }
 
     private LinearLayout card(LinearLayout parent) {
