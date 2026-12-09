@@ -56,11 +56,11 @@ public final class StatusColorSettingsActivity extends Activity {
     private LinearLayout gradientSwatchRow;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable writeBattery = this::flushBattery;
-    private LinkedClockColors sharedClock;
+    private PaletteBankSettings iconSettings;
+    private PaletteBank iconSeed;
     private ColorModeTabs modeTabs;
     private ScrollView scroll;
     private boolean gradientPage;
-    private int monoMode;
     private int gradientMode;
     private boolean batteryWriting;
     private Switch batteryColor;
@@ -86,7 +86,6 @@ public final class StatusColorSettingsActivity extends Activity {
     private GradientDirectionRow directionRow;
     private LinearLayout thresholdControls;
     private LinearLayout batteryBandsRow;
-    private Switch shadeClock;
     private Switch statusIcons;
     private SettingsPreviewClock preview;
     private SettingsPreviewClock iconsPreview;
@@ -108,7 +107,13 @@ public final class StatusColorSettingsActivity extends Activity {
                 == Configuration.UI_MODE_NIGHT_YES;
         lightPreview = state == null ? !systemNight : state.getBoolean("light");
         night = !lightPreview;
-        sharedClock = LinkedClockColors.open(this);
+        if (!batteryPage) {
+            iconSettings = PaletteBankSettings.open(this, PaletteBank.Target.ICONS);
+            iconSeed = iconSettings.current().initializeIconColors(getContentResolver());
+            if ("0".equals(Settings.Secure.getString(getContentResolver(), ClockSecondsConfig.STATUS_ICON_GRADIENT_KEY))) {
+                initializeIconColors();
+            }
+        }
         int title = batteryPage ? R.string.settings_battery_color : R.string.settings_notification_color;
         setTitle(title);
         if (state != null) range = state.getInt("range");
@@ -116,13 +121,17 @@ public final class StatusColorSettingsActivity extends Activity {
             original = BatteryColors.decode(Settings.Secure.getString(
                     getContentResolver(), ClockSecondsConfig.BATTERY_COLORS_KEY));
             restoreDraft(state);
-            monoMode = usesBatteryGradient()
-                    ? getPreferences(MODE_PRIVATE).getInt("battery_mono", BatteryColors.NATIVE) : mode;
             gradientMode = usesBatteryGradient() ? mode : getPreferences(MODE_PRIVATE)
                     .getInt("battery_gradient", BatteryColors.SEGMENTED_GRADIENT);
         }
         gradientPage = state != null ? state.getBoolean("gradient_page")
-                : batteryPage ? usesBatteryGradient() : ClockSecondsConfig.isGradientEnabled(getContentResolver());
+                : batteryPage ? usesBatteryGradient() || mode == BatteryColors.NATIVE
+                        && getPreferences(MODE_PRIVATE).getBoolean("battery_page_gradient", false)
+                : ClockSecondsConfig.isGradientEnabled(getContentResolver());
+
+        if (!batteryPage && state == null && !ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver())) {
+            gradientPage = displayedIconBank().iconGradient();
+        }
 
         LinearLayout root = column();
         root.setBackgroundColor(night ? 0xFF151021 : 0xFFF3F0FA);
@@ -207,7 +216,6 @@ public final class StatusColorSettingsActivity extends Activity {
         if (paletteBank != null) {
             colorEditor.finishEditing();
             paletteBank.flush();
-            sharedClock.flush();
             if (batteryPage) flushBattery();
         }
         super.onPause();
@@ -248,17 +256,16 @@ public final class StatusColorSettingsActivity extends Activity {
         if (gradientPage == gradient) return;
         colorEditor.finishEditing();
         paletteBank.flush();
-        sharedClock.flush();
         gradientPage = gradient;
         range = 0;
         modeTabs.select(gradient);
         if (batteryPage) {
-            if (gradient && !usesBatteryGradient()) {
-                monoMode = mode;
-                getPreferences(MODE_PRIVATE).edit().putInt("battery_mono", monoMode).apply();
-            }
-            mode = gradient ? gradientMode : monoMode;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("battery_page_gradient", gradient).apply();
+            if (mode != BatteryColors.NATIVE) mode = gradient ? gradientMode : BatteryColors.THRESHOLDS;
             flushBattery();
+        } else if (!statusIcons.isChecked()) {
+            PaletteBank bank = displayedIconBank();
+            iconSettings.update(bank.withIconColors(bank.iconPrimary(false), bank.iconPrimary(true), gradient), true);
         }
         onPaletteChanged();
         scroll.smoothScrollTo(0, 0);
@@ -316,10 +323,6 @@ public final class StatusColorSettingsActivity extends Activity {
                 colorEditor.finishEditing();
                 mode = batteryColor.isChecked() ? (gradientPage ? gradientMode : BatteryColors.THRESHOLDS)
                         : BatteryColors.NATIVE;
-                if (!gradientPage) {
-                    monoMode = mode;
-                    getPreferences(MODE_PRIVATE).edit().putInt("battery_mono", monoMode).apply();
-                }
                 flushBattery();
                 onPaletteChanged();
             });
@@ -351,9 +354,6 @@ public final class StatusColorSettingsActivity extends Activity {
             });
             card.addView(batteryAdaptive);
         } else {
-            shadeClock = addSwitch(card, R.string.settings_notification_clock,
-                    ClockSecondsConfig.isQsClockEnabled(getContentResolver()),
-                    ClockSecondsConfig.QS_CLOCK_ENABLED_KEY, ClockSecondsConfig.ACTION_SET_QS_CLOCK);
             statusIcons = addSwitch(card, R.string.settings_notification_icons,
                     ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver()),
                     ClockSecondsConfig.STATUS_ICON_GRADIENT_KEY, ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT);
@@ -367,7 +367,9 @@ public final class StatusColorSettingsActivity extends Activity {
             iconsPreview = previewText(19);
             iconsPreview.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             iconsPreview.setContentDescription(getString(R.string.settings_notification_icons));
-            previewSurface.addView(iconsPreview, new LinearLayout.LayoutParams(-1, dp(30)));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(-2, dp(30));
+            iconParams.gravity = Gravity.END;
+            previewSurface.addView(iconsPreview, iconParams);
         }
         preview = previewText(batteryPage ? 44 : 38);
         previewSurface.addView(preview, new LinearLayout.LayoutParams(-1, dp(74)));
@@ -454,13 +456,8 @@ public final class StatusColorSettingsActivity extends Activity {
     }
 
     private void applyPaletteDirection(int direction) {
-        if (editsClockDirection()) {
-            PaletteBankSettings clock = PaletteBankSettings.open(this, PaletteBank.Target.CLOCK);
-            clock.update(clock.current().withPrimaryDirection(useLightClockPalette(), direction), true);
-            onPaletteChanged();
-        } else {
-            paletteBank.setDirection(direction);
-        }
+        if (!batteryPage && !paletteBank.editingSlot()) initializeIconColors();
+        paletteBank.setDirection(direction);
     }
 
     private void buildBatteryThresholds(LinearLayout card, Bundle state) {
@@ -522,36 +519,55 @@ public final class StatusColorSettingsActivity extends Activity {
         renderBatteryPreview();
     }
 
-    private boolean editsSharedClock() {
-        return !paletteBank.editingSlot() && (!batteryPage || mode == BatteryColors.GRADIENT);
+    private boolean followsClock() {
+        return batteryPage ? mode == BatteryColors.GRADIENT : statusIcons.isChecked();
     }
 
     private boolean isPaletteReadOnly() {
-        return !batteryPage && statusIcons.isChecked();
+        return followsClock() || batteryPage && mode == BatteryColors.NATIVE;
     }
 
-    private boolean editsClockDirection() {
-        return !batteryPage && !paletteBank.editingSlot() && !statusIcons.isChecked();
+    private PaletteBank displayedIconBank() {
+        PaletteBank current = iconSettings.current();
+        if (current.iconPrimary(false) != null) return current;
+        // Previewing a fresh installation is read-only until a color setting is changed.
+        return current.withIconColors(iconSeed.iconPrimary(false), iconSeed.iconPrimary(true), iconSeed.iconGradient())
+                .withPrimaryDirection(false, current.primaryDirection(false, iconSeed.primaryDirection(false, 0)))
+                .withPrimaryDirection(true, current.primaryDirection(true, iconSeed.primaryDirection(true, 0)));
+    }
+
+    private void initializeIconColors() {
+        iconSettings.update(displayedIconBank(), true);
+    }
+
+    private void updateIconPrimary(PaletteBank.Palette edited) {
+        PaletteBank bank = displayedIconBank();
+        iconSettings.update(bank.withIconColors(lightPreview ? bank.iconPrimary(false) : edited,
+                lightPreview ? edited : bank.iconPrimary(true), gradientPage), false);
     }
 
     private void refreshGradientDirection() {
-        boolean alternate = paletteBank.editingSlot();
-        boolean show = gradientPage && (!batteryPage || alternate || usesBatteryGradient());
+        boolean show = gradientPage && (!batteryPage || usesBatteryGradient());
         directionRow.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
-        if (editsClockDirection()) {
-            directionRow.select(iconGradientDirection(true), 0, ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
-            return;
+        int direction = followsClock()
+                ? iconGradientDirection(!batteryPage || ClockSecondsConfig.isGradientEnabled(getContentResolver()))
+                : editorDirection();
+        directionRow.select(direction, 0, ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
+    }
+
+    private int editorDirection() {
+        if (!batteryPage && !paletteBank.editingSlot() && !followsClock()) {
+            return displayedIconBank().primaryDirection(lightPreview, ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
         }
-        int inherited = batteryPage && !usesRangeGradients() && !alternate
-                ? R.string.settings_battery_color_gradient : 0;
-        int fallback = inherited == 0 ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL
-                : PaletteBank.INHERIT_DIRECTION;
-        directionRow.select(paletteBank.direction(fallback), inherited, iconGradientDirection(true));
+        return paletteBank.direction(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
     }
 
     private void onPaletteChanged() {
         paletteBank.setGradientPage(gradientPage);
+        paletteBank.setEditable(!isPaletteReadOnly());
+        if (!batteryPage && !followsClock() && iconSettings.current().hasAutoContrast()
+                && iconSettings.current().iconPrimary(false) == null) initializeIconColors();
         if (batteryPage) refreshBattery();
         else {
             refreshColorEditor();
@@ -571,6 +587,7 @@ public final class StatusColorSettingsActivity extends Activity {
                 ? View.VISIBLE : View.GONE);
         thresholdControls.setVisibility(mode == BatteryColors.THRESHOLDS || usesRangeGradients()
                 || paletteBank.editingSlot() ? View.VISIBLE : View.GONE);
+        if (usesRangeGradients()) gradientBand = batteryDraft().rangeAt(percent);
         refreshColorEditor();
         renderBatteryPreview();
     }
@@ -583,9 +600,15 @@ public final class StatusColorSettingsActivity extends Activity {
                     : new int[]{alternate.gradientEdge(false), alternate.gradientEdge(true)};
         }
         if (usesRangeGradients()) return batteryDraft().gradients(adaptive && lightPreview).stops(gradientBand);
-        if (editsSharedClock()) {
+        if (!batteryPage && !followsClock()) {
+            PaletteBank.Palette primary = displayedIconBank().iconPrimary(lightPreview);
+            return gradientPage ? primary.gradientColors() : primary.toArray();
+        }
+        if (followsClock()) {
             int[] digits = effectiveDigits();
-            int[] colors = gradientPage ? rawGradientColors(digits) : digits;
+            boolean gradient = !batteryPage || ClockSecondsConfig.isGradientEnabled(getContentResolver());
+            int[] colors = gradientPage ? (gradient ? rawGradientColors(digits)
+                    : new int[]{digits[digits.length - 1], digits[0]}) : digits;
             int systemColor = lightPreview ? 0xFF1D142B : 0xFFF6F0FF;
             for (int i = 0; i < colors.length; i++) {
                 colors[i] = colors[i] == ClockSecondsConfig.DIGIT_COLOR_FOLLOW ? systemColor
@@ -598,7 +621,6 @@ public final class StatusColorSettingsActivity extends Activity {
 
     private void refreshColorEditor() {
         boolean editable = !isPaletteReadOnly();
-        paletteBank.setEditable(editable);
         int[] colors = editorColors();
         if (batteryPage) {
             batteryBandsRow.setVisibility(usesRangeGradients() ? View.VISIBLE : View.GONE);
@@ -607,9 +629,8 @@ public final class StatusColorSettingsActivity extends Activity {
             }
         }
         colorTargets.setVisibility(colors == null ? View.GONE : View.VISIBLE);
-        sharedLabel.setVisibility(editsSharedClock() ? View.VISIBLE : View.GONE);
-        sharedLabel.setText(editable ? R.string.settings_notification_shared_palette_desc
-                : R.string.settings_notification_follow_preview);
+        sharedLabel.setVisibility(followsClock() ? View.VISIBLE : View.GONE);
+        sharedLabel.setText(R.string.settings_notification_follow_preview);
         refreshGradientDirection();
         directionRow.setChoicesEnabled(editable);
         directionRow.setAlpha(editable ? 1f : 0.45f);
@@ -639,8 +660,11 @@ public final class StatusColorSettingsActivity extends Activity {
             applyGradientPair(pair, PaletteBank.INHERIT_DIRECTION);
         } else if (paletteBank.editingSlot()) {
             paletteBank.editColor(range, color);
-        } else if (editsSharedClock()) {
-            sharedClock.setColor(gradientPage, useLightClockPalette(), range, color);
+        } else if (!batteryPage) {
+            PaletteBank.Palette primary = displayedIconBank().iconPrimary(lightPreview);
+            int[] colors = editorColors();
+            colors[range] = color;
+            updateIconPrimary(gradientPage ? primary.withGradient(colors) : primary.withColors(colors));
         } else if (batteryPage) {
             editPalette()[range] = color;
             scheduleBattery();
@@ -699,7 +723,7 @@ public final class StatusColorSettingsActivity extends Activity {
             return;
         }
 
-        boolean sharesClock = editsSharedClock();
+        boolean sharesClock = followsClock();
         String[] digitLabels = getString(R.string.settings_digit_slots).split(",");
         for (int i = 0; i < swatches.length; i++) {
             TextView swatch = swatches[i];
@@ -775,9 +799,8 @@ public final class StatusColorSettingsActivity extends Activity {
             for (int i = 0; i < gradient.length; i++) {
                 gradient[i] = ClockSecondsConfig.encodeGradientColor(gradient[i]);
             }
-            int clockDirection = iconGradientDirection(true);
-            direction = editsClockDirection() ? clockDirection : paletteBank.direction(clockDirection);
-            colors = editsSharedClock() ? effectiveDigits() : remapPresetColors(colors, swatches.length, false);
+            direction = editorDirection();
+            colors = remapPresetColors(colors, swatches.length, false);
         } else {
             colors = remapPresetColors(colors, swatches.length, false);
         }
@@ -791,10 +814,12 @@ public final class StatusColorSettingsActivity extends Activity {
         int[] target = editorColors();
         if (target == null) return;
         colorEditor.finishEditing();
-        if (editsSharedClock()) {
-            int[] colors = gradientPage ? preset.grad : remapPresetColors(preset.colors, target.length, false);
-            sharedClock.applyPreset(gradientPage, useLightClockPalette(), colors);
+        if (!batteryPage && !paletteBank.editingSlot()) {
+            PaletteBank.Palette primary = displayedIconBank().iconPrimary(lightPreview);
+            int[] colors = remapPresetColors(preset.previewColors(), target.length, gradientPage);
+            updateIconPrimary(gradientPage ? primary.withGradient(colors) : primary.withColors(colors));
             if (gradientPage && preset.dir >= 0) applyPaletteDirection(preset.dir);
+            iconSettings.flush();
         } else if (gradientPage) {
             int[] pair = remapPresetColors(preset.previewColors(), 2, true);
             applyGradientPair(pair, preset.dir);
@@ -803,7 +828,6 @@ public final class StatusColorSettingsActivity extends Activity {
         } else if (paletteBank.editingSlot()) {
             int[] colors = remapPresetColors(preset.previewColors(), target.length, gradientPage);
             PaletteBank.Palette updated = paletteBank.preview().withColors(colors);
-            if (gradientPage && preset.dir >= 0) updated = updated.withDirection(preset.dir);
             paletteBank.setBackupColors(updated);
             paletteBank.flush();
         } else {
@@ -855,9 +879,9 @@ public final class StatusColorSettingsActivity extends Activity {
             }
             color = bank == null ? colors.colorAt(percent, lightPreview) : bank.at(colors.rangeAt(percent));
         } else if (mode == BatteryColors.GRADIENT) {
-            boolean gradient = sharedClock.intValue(ClockSecondsConfig.GRADIENT_ENABLED_KEY, 0) == 1;
+            boolean gradient = ClockSecondsConfig.isGradientEnabled(getContentResolver());
             int[] stops = iconGradientColors(effectiveDigits(), systemText, gradient);
-            preview.setGradientDirection(paletteBank.direction(iconGradientDirection(gradient)));
+            preview.setGradientDirection(iconGradientDirection(gradient));
             preview.setGradientColors(stops);
         }
         preview.setTextColor(color);
@@ -907,21 +931,39 @@ public final class StatusColorSettingsActivity extends Activity {
         control.setMinHeight(dp(48));
         control.setOnClickListener(v -> {
             boolean enabled = control.isChecked();
+            control.setChecked(!enabled);
             colorEditor.finishEditing();
-            onPaletteChanged();
+            control.setChecked(enabled);
+            if (!enabled) {
+                if (iconSettings.current().iconPrimary(false) == null) {
+                    iconSeed = iconSettings.current().initializeIconColors(getContentResolver());
+                }
+                initializeIconColors();
+            }
+            selectIconSource(enabled);
             control.setEnabled(false);
             SecureSettingWriter.write(this, key, enabled ? "1" : "0", new Intent(action)
                     .putExtra(ClockSecondsConfig.EXTRA_ENABLED, enabled ? 1 : 0), ok -> {
                         if (!ok) {
                             control.setChecked(!enabled);
                             writeFailed();
-                            onPaletteChanged();
+                            if (enabled) initializeIconColors();
+                            selectIconSource(!enabled);
                         }
                         control.setEnabled(true);
                     });
         });
         parent.addView(control, new LinearLayout.LayoutParams(-1, -2));
         return control;
+    }
+
+    private void selectIconSource(boolean follow) {
+        gradientPage = follow ? ClockSecondsConfig.isGradientEnabled(getContentResolver())
+                : iconSettings.current().iconGradient();
+        range = 0;
+        paletteBank.showPrimary();
+        modeTabs.select(gradientPage);
+        onPaletteChanged();
     }
 
     private void refreshNotification() {
@@ -934,11 +976,13 @@ public final class StatusColorSettingsActivity extends Activity {
         iconsPreview.setTextColor(systemText);
         iconsPreview.clearGradient();
         boolean gradient = gradientPage;
-        boolean customizeClock = shadeClock.isChecked()
-                && ClockSecondsConfig.isHourColorEnabled(getContentResolver());
-        boolean seconds = shadeClock.isChecked() && ClockSecondsConfig.isEnabled(getContentResolver());
+        boolean syncClock = ClockSecondsConfig.isQsClockEnabled(getContentResolver());
+        boolean customizeClock = syncClock && ClockSecondsConfig.isHourColorEnabled(getContentResolver());
+        int effectiveSeconds = ClockSecondsConfig.getEffectiveSeconds(getContentResolver());
+        boolean seconds = syncClock && (effectiveSeconds >= 0 ? effectiveSeconds == 1
+                : ClockSecondsConfig.isEnabled(getContentResolver()));
         String example = seconds ? "18:42:07" : "18:42";
-        if (customizeClock && gradient) {
+        if (customizeClock && ClockSecondsConfig.isGradientEnabled(getContentResolver())) {
             preview.setGradientDirection(direction);
             preview.setGradientColors(stops);
             preview.setText(example);
@@ -956,38 +1000,47 @@ public final class StatusColorSettingsActivity extends Activity {
         } else {
             preview.setText(example);
         }
-        PaletteBank.Palette icons = paletteBank.preview();
-        if (icons != null) {
+        if (!statusIcons.isChecked()) {
+            PaletteBank.Palette icons = paletteBank.preview();
+            if (icons == null) icons = displayedIconBank().iconPrimary(lightPreview);
             if (gradient) {
-                iconsPreview.setGradientDirection(icons.directionOr(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL));
+                iconsPreview.setGradientDirection(editorDirection());
                 iconsPreview.setGradientColors(new int[]{icons.gradientEdge(false), icons.gradientEdge(true)});
             } else {
                 iconsPreview.setGradientDirection(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
                 iconsPreview.setGradientColors(icons.toArray());
             }
-        } else if (statusIcons.isChecked()) {
-            iconsPreview.setGradientDirection(paletteBank.direction(iconGradientDirection(gradient)));
+        } else {
+            iconsPreview.setGradientDirection(iconGradientDirection(gradient));
             iconsPreview.setGradientColors(iconGradientColors(digits, systemText, gradient));
         }
         iconsPreview.setText("▂▃▅▇   ◉");
     }
 
     private boolean useLightClockPalette() {
-        return lightPreview && ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver());
+        return lightPreview && ClockSecondsConfig.isAdaptiveColorEnabled(getContentResolver())
+                && ClockSecondsConfig.isLightPaletteUsed(getContentResolver());
     }
 
     private int[] effectiveDigits() {
         ContentResolver resolver = getContentResolver();
         int[] digits = ClockSecondsConfig.getDigitColors(resolver);
         boolean light = useLightClockPalette();
-        for (int i = 0; i < digits.length; i++) digits[i] = sharedClock.digit(i, light, digits[i]);
+        if (light) {
+            for (int i = 0; i < digits.length; i++) digits[i] = ClockSecondsConfig.resolvePaletteColor(
+                    digits[i], ClockSecondsConfig.getDigitLightColor(resolver, i), true);
+        }
         return digits;
     }
 
     private int[] rawGradientColors(int[] digits) {
+        ContentResolver resolver = getContentResolver();
         boolean light = useLightClockPalette();
-        int start = sharedClock.endpoint(0, light);
-        int end = sharedClock.endpoint(ClockSecondsConfig.GRADIENT_STOP_COUNT - 1, light);
+        int last = ClockSecondsConfig.GRADIENT_STOP_COUNT - 1;
+        Integer lightStart = light ? ClockSecondsConfig.getGradientStopLightColor(resolver, 0) : null;
+        Integer lightEnd = light ? ClockSecondsConfig.getGradientStopLightColor(resolver, last) : null;
+        int start = lightStart == null ? ClockSecondsConfig.getGradientStopColor(resolver, 0) : lightStart;
+        int end = lightEnd == null ? ClockSecondsConfig.getGradientStopColor(resolver, last) : lightEnd;
         return new int[]{
                 start == ClockSecondsConfig.GRADIENT_COLOR_AUTO ? digits[0] : start,
                 end == ClockSecondsConfig.GRADIENT_COLOR_AUTO ? digits[digits.length - 1] : end

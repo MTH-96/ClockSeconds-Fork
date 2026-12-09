@@ -696,8 +696,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 if (view == sClockView && backgroundChanged) {
                                     if (BATTERY_PALETTES.enabled() || ICON_PALETTES.enabled()) {
                                         updateIconPaletteVisibility(view);
-                                    } else if (batteryColors.mode() == BatteryColors.THRESHOLDS
-                                            && batteryColors.adaptive()) {
+                                    } else if ((!sStatusIconGradientOn && ICON_PALETTES.hasIconPrimary())
+                                            || batteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT
+                                            || batteryColors.mode() == BatteryColors.THRESHOLDS && batteryColors.adaptive()) {
                                         sStatusIconForceRepaint = true;
                                         scheduleStatusIconRefresh(50L);
                                     }
@@ -4687,7 +4688,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sBatteryOutline = OutlineStyle.read(ctx.getContentResolver(), OutlineStyle.Target.BATTERY);
             sNotificationOutline = OutlineStyle.read(ctx.getContentResolver(), OutlineStyle.Target.NOTIFICATION);
             for (PaletteBank.Target target : PaletteBank.Target.values()) {
-                runtimePalette(target).replace(PaletteBank.read(ctx.getContentResolver(), target));
+                ContentResolver resolver = ctx.getContentResolver();
+                PaletteBank bank = PaletteBank.read(resolver, target);
+                if (target == PaletteBank.Target.ICONS && bank.iconPrimary(false) == null
+                        && "0".equals(Settings.Secure.getString(resolver, ClockSecondsConfig.STATUS_ICON_GRADIENT_KEY))) {
+                    // Older releases saved an explicit off switch but had no independent primary.
+                    bank = bank.initializeIconColors(resolver);
+                    Settings.Secure.putString(resolver, target.key, bank.encode());
+                }
+                runtimePalette(target).replace(bank);
             }
             if (hasStatusIconTint()) startStatusIconTicker(); else stopStatusIconTicker();
             // vc373：小时颜色总开关同批缓存，掉色判定用（渲染路径零 binder）。
@@ -7414,6 +7423,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                         intent.getStringExtra(ClockSecondsConfig.EXTRA_COLORS));
                                 Settings.Secure.putString(cr, ClockSecondsConfig.BATTERY_COLORS_KEY,
                                         colors.encode());
+                                if (!colors.equals(sBatteryColors)) BATTERY_PALETTES.clearScene();
                                 sBatteryColors = colors;
                                 List<View> paintedBefore = new ArrayList<>(sStatusIconPaintedMembers);
                                 sStatusIconForceRepaint = true;
@@ -7426,7 +7436,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 }
                                 repaintPaintedStatusIconRow(sClockView, paintedBefore, "battery-colors");
                             } else if (ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT.equals(action)) {
-                                // vc401：状态栏图标整排渐变开关——开时立即采集并重涂，关时恢复系统原色。
+                                // Switch the row between the clock and its own saved colors.
                                 boolean iconOn = intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_ENABLED, 0) == 1;
                                 ClockSecondsConfig.setStatusIconGradientEnabled(cr, iconOn);
@@ -7446,8 +7456,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 // replaces sStatusIconPaintedMembers with the rebuilt list. The battery
                                 // child can vanish from the rebuilt list while still needing a redraw.
                                 List<View> paintedBefore = new ArrayList<View>(sStatusIconPaintedMembers);
-                                if (!iconOn) {
-                                    restoreStatusIconTints(ctx);
+                                ICON_PALETTES.clearScene();
+                                sStatusIconForceRepaint = true;
+                                if (!iconOn && !ICON_PALETTES.hasIconPrimary()) {
+                                    PaletteBank bank = PaletteBank.read(cr, PaletteBank.Target.ICONS).initializeIconColors(cr);
+                                    Settings.Secure.putString(cr, bank.target().key, bank.encode());
+                                    ICON_PALETTES.replace(bank);
                                 }
                                 if (hasStatusIconTint()) {
                                     applyStatusIconGradient(ctx);
@@ -7896,8 +7910,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // ==================================================================
 
     private static boolean hasStatusIconTint() {
-        return sStatusIconGradientOn || sBatteryColors.mode() != BatteryColors.NATIVE
-                || statusPalette(BATTERY_PALETTES) != null || statusPalette(ICON_PALETTES) != null;
+        return sStatusIconGradientOn || ICON_PALETTES.hasIconPrimary() || sBatteryColors.mode() != BatteryColors.NATIVE;
     }
 
     private static void refreshBatteryState(Context context) {
@@ -8145,33 +8158,30 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return new PaletteBank.Palette(rendered);
     }
 
-    private static PaletteBank.Palette primaryRowPalette(TextView clock, int systemColor, boolean battery) {
+    private static boolean usesBatteryPalette() {
+        return sBatteryColors.mode() == BatteryColors.THRESHOLDS || sBatteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT;
+    }
+
+    private static PaletteBank.Palette primaryBatteryPalette(int systemColor) {
         BatteryColors colors = sBatteryColors;
-        if (battery && colors.mode() == BatteryColors.THRESHOLDS) {
-            boolean light = colors.adaptive() && ClockSecondsConfig.isLightStatusBarBackground(systemColor);
-            return new PaletteBank.Palette(
-                    light ? colors.lightLowColor() : colors.lowColor(),
-                    light ? colors.lightMediumColor() : colors.mediumColor(),
-                    light ? colors.lightHighColor() : colors.highColor());
-        }
-        if (battery && colors.mode() == BatteryColors.SEGMENTED_GRADIENT) {
-            boolean light = colors.adaptive() && ClockSecondsConfig.isLightStatusBarBackground(systemColor);
-            return new PaletteBank.Palette(colors.gradients(light).toArray());
-        }
-        if (battery ? colors.mode() != BatteryColors.GRADIENT : !sStatusIconGradientOn) {
-            return new PaletteBank.Palette(systemColor, systemColor);
-        }
-        PaletteBank.Palette inherited = clockPalette(clock, systemColor);
-        if (inherited != null) return sGradientOn ? new PaletteBank.Palette(inherited.gradientColors()) : inherited;
-        return primaryClockPalette(clock, systemColor, sGradientOn);
+        boolean light = colors.adaptive() && ClockSecondsConfig.isLightStatusBarBackground(systemColor);
+        PaletteBank.Palette palette = new PaletteBank.Palette(light ? colors.lightLowColor() : colors.lowColor(),
+                light ? colors.lightMediumColor() : colors.mediumColor(), light ? colors.lightHighColor() : colors.highColor());
+        return colors.mode() == BatteryColors.SEGMENTED_GRADIENT
+                ? palette.withGradient(colors.gradients(light).toArray()) : palette;
     }
 
     private static PaletteBank.Palette statusPalette(RuntimePalette palette) {
-        if (!palette.enabled()) return null;
-        TextView clock = sClockView;
+        if (palette == ICON_PALETTES) {
+            if (sStatusIconGradientOn || !palette.hasIconPrimary()) return null;
+            return palette.independentIconColors(systemOutlineTextColor(Color.WHITE),
+                    sClockView != null && sClockView == sPaletteSceneClock.get());
+        }
+        if (!palette.enabled() || !usesBatteryPalette()) return null;
         return palette.colors(systemOutlineTextColor(Color.WHITE),
-                clock != null && clock == sPaletteSceneClock.get(),
-                palette == BATTERY_PALETTES && sBatteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT);
+                sClockView != null && sClockView == sPaletteSceneClock.get(),
+                sBatteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT,
+                sBatteryPercent < 0 ? -1 : sBatteryColors.rangeAt(sBatteryPercent));
     }
 
     private static void installPaletteColorCallback(TextView view) {
@@ -8211,7 +8221,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             ICON_PALETTES.clearScene();
         }
         int systemTextColor = clock.getCurrentTextColor();
-        if ((BATTERY_PALETTES.autoContrast(systemTextColor) || ICON_PALETTES.autoContrast(systemTextColor))
+        boolean checkBattery = usesBatteryPalette() && BATTERY_PALETTES.autoContrast(systemTextColor);
+        boolean checkIcons = !sStatusIconGradientOn && ICON_PALETTES.hasIconPrimary() && ICON_PALETTES.autoContrast(systemTextColor);
+        if ((checkBattery || checkIcons)
                 && sStatusIconPaintedMembers.isEmpty() && sPaletteProbedRow.get() != clock
                 && opaqueBackdrop(clock) != null) {
             sPaletteProbedRow = new WeakReference<>(clock);
@@ -8224,17 +8236,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             refreshClockNow();
             clock.invalidate();
         }
-        boolean batteryChanged = refreshRowContrast(clock, systemTextColor, BATTERY_PALETTES, true);
-        boolean iconsChanged = refreshRowContrast(clock, systemTextColor, ICON_PALETTES, false);
+        boolean batteryChanged = checkBattery && refreshRowContrast(systemTextColor, BATTERY_PALETTES, true);
+        boolean iconsChanged = checkIcons && refreshRowContrast(systemTextColor, ICON_PALETTES, false);
         if (batteryChanged || iconsChanged) updateIconPaletteVisibility(clock);
     }
 
-    private static boolean refreshRowContrast(TextView clock, int systemColor, RuntimePalette palette,
-                                              boolean battery) {
-        Integer background = palette.autoContrast(systemColor) ? iconBackdrop(battery) : null;
-        PaletteBank.Palette primary = background == null ? null : primaryRowPalette(clock, systemColor, battery);
+    private static boolean refreshRowContrast(int systemColor, RuntimePalette palette, boolean battery) {
+        Integer background = iconBackdrop(battery);
+        PaletteBank.Palette primary = null;
+        if (background != null) primary = battery ? primaryBatteryPalette(systemColor) : palette.iconPrimary(systemColor);
         return palette.resolve(systemColor, background, primary,
-                battery && sBatteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT);
+                battery ? sBatteryColors.mode() == BatteryColors.SEGMENTED_GRADIENT : palette.iconGradient());
     }
 
     private static Integer iconBackdrop(boolean battery) {
@@ -9402,7 +9414,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             int sampled = palette == null ? sampleStatusIconColor(v)
                     : iconPaletteColor(palette, loc[0] + w / 2);
             if (sampled != 0) {
-                int color = visibleStatusIconColor(sampled);
+                int color = palette == null ? visibleStatusIconColor(sampled) : sampled;
                 STATUS_ICON_DRAW_COLORS.put(v, color);
                 if (tintStatusIcon(v, color)) STATUS_ICON_TINTED.add(v);
             }
@@ -9412,16 +9424,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static int rowDirection(boolean battery, PaletteBank.Palette palette) {
         BatteryColors colors = sBatteryColors;
-        if (battery && colors.mode() == BatteryColors.THRESHOLDS) return PaletteBank.INHERIT_DIRECTION;
-        if (palette != null) {
-            boolean rangeGradient = battery && (colors.usesGradient() || palette.hasGradientStops());
-            return palette.directionOr(rangeGradient || (!battery && sGradientOn)
-                    ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL : PaletteBank.INHERIT_DIRECTION);
+        if (!battery) {
+            if (sStatusIconGradientOn || !ICON_PALETTES.iconGradient() || palette == null) return PaletteBank.INHERIT_DIRECTION;
+            int systemColor = systemOutlineTextColor(Color.WHITE);
+            return palette == ICON_PALETTES.iconPrimary(systemColor)
+                    ? ICON_PALETTES.primaryDirection(systemColor, ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL)
+                    : palette.directionOr(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
         }
-        RuntimePalette runtime = battery ? BATTERY_PALETTES : ICON_PALETTES;
-        int fallback = battery && colors.mode() == BatteryColors.SEGMENTED_GRADIENT
-                ? ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL : PaletteBank.INHERIT_DIRECTION;
-        return runtime.primaryDirection(systemOutlineTextColor(Color.WHITE), fallback);
+        if (colors.mode() == BatteryColors.THRESHOLDS || colors.mode() == BatteryColors.GRADIENT) {
+            return PaletteBank.INHERIT_DIRECTION;
+        }
+        if (palette != null) {
+            return palette.directionOr(ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
+        }
+        return BATTERY_PALETTES.primaryDirection(systemOutlineTextColor(Color.WHITE),
+                ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL);
     }
 
     private static int[] batteryRangeStops(BatteryColors colors, PaletteBank.Palette palette) {
@@ -9465,6 +9482,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static int iconPaletteColor(PaletteBank.Palette palette, int centerX) {
         float position = STATUS_ICON_GRAD_W <= 0
                 ? 0.5f : (centerX - STATUS_ICON_GRAD_LEFT) / (float) STATUS_ICON_GRAD_W;
+        if (ICON_PALETTES.iconGradient()) {
+            return lerpColor(palette.gradientEdge(false), palette.gradientEdge(true),
+                    Math.max(0f, Math.min(1f, position)));
+        }
         return palette.sample(position);
     }
 
@@ -9824,8 +9845,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (rowBottom <= rowTop) rowBottom = rowTop + 1;
 
         int[] colors = digitColors(clock);
-        int sysText = ClockSecondsConfig.getSystemTextColor(
-                ctx.getContentResolver(), Color.WHITE);
+        int sysText = systemOutlineTextColor(Color.WHITE);
         int[] stops;
         int start, end;
         PaletteBank.Palette inherited = clockPalette(clock, sysText);
@@ -9885,8 +9905,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_GRAD_PERIOD = gradPeriod;
         Bitmap bandBmp = null;
         try {
-            android.graphics.Shader sh = statusIconGradientShader(stops,
-                    inheritedDirection, 0f, 0f, gradPeriod > 0f ? gradPeriod : band, height);
+            boolean usesClockBand = sStatusIconGradientOn || sBatteryColors.mode() == BatteryColors.GRADIENT;
+            android.graphics.Shader sh = usesClockBand ? statusIconGradientShader(stops,
+                    inheritedDirection, 0f, 0f, gradPeriod > 0f ? gradPeriod : band, height) : null;
             if (sh != null) {
                 bandBmp = Bitmap.createBitmap(band, height, Bitmap.Config.ARGB_8888);
                 Canvas cv = new Canvas(bandBmp);
@@ -9961,7 +9982,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 // ticker would relayout every second.
                 boolean customGradient = rowDirection(battery, battery ? batteryPalette : iconPalette) >= 0
                         && (!battery || batteryPalette != null || batteryColors.usesGradient());
-                if (!customGradient && (drawnHue == 1 || drawnHue == 2) && drawnHue != mappedHue) {
+                if (!customGradient && iconPalette == null && (drawnHue == 1 || drawnHue == 2) && drawnHue != mappedHue) {
                     hueMismatch = true;
                 }
                 // G21: a two-colour wave-slice icon is never legitimately mono. When the band
@@ -10702,7 +10723,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static org.json.JSONObject statusIconDiagnosticJson() {
         org.json.JSONObject o = new org.json.JSONObject();
         // 诊断时立刻按当前可见图标重采一次，避免只包含进程启动瞬间的旧快照。
-        if (sStatusIconGradientOn) {
+        if (hasStatusIconTint()) {
             applyStatusIconGradientFromClock();
         }
         List<View> icons = statusIconList();
@@ -10850,7 +10871,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             batteryCheck.put("items", batArr);
             o.put("batteryCheck", batteryCheck);
             String vd, vh;
-            if (!sStatusIconGradientOn) { vd = "off"; vh = "「状态栏图标跟随时间颜色」开关未打开"; }
+            if (!sStatusIconGradientOn && !ICON_PALETTES.hasIconPrimary()) { vd = "off"; vh = "「状态栏图标跟随时间颜色」开关未打开"; }
             else if (icons.isEmpty()) { vd = "no-icons"; vh = "未抓到右侧图标：该机型图标可能不在右侧容器，或状态栏时钟未被识别"; }
             else if (!sStatusIconDrawHooked) { vd = "hook-missing"; vh = "绘制钩子未安装成功，图标不会被上色"; }
             else if (STATUS_ICON_DRAW_COLORS.isEmpty()) { vd = "not-mapped"; vh = "抓到图标但未建立颜色映射"; }

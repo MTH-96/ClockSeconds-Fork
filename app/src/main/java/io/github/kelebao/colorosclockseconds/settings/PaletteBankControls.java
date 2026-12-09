@@ -44,7 +44,6 @@ final class PaletteBankControls {
     private final TextView[] slots = new TextView[1 + PaletteBank.SLOT_COUNT];
     private final LinearLayout editActions;
     private final Switch autoContrast;
-    private final TextView contrastHelp;
     private final Random random = new Random();
     private final int[] editing = new int[2];
     private final PaletteBankSettings settings;
@@ -103,7 +102,6 @@ final class PaletteBankControls {
         });
         autoRow.addView(autoContrast, new LinearLayout.LayoutParams(0, -2, 1));
         TextView help = new TextView(activity);
-        contrastHelp = help;
         help.setText("?");
         help.setTextSize(13);
         help.setGravity(Gravity.CENTER);
@@ -152,6 +150,11 @@ final class PaletteBankControls {
     void setEditable(boolean editable) {
         if (this.editable == editable) return;
         this.editable = editable;
+        refresh();
+    }
+
+    void showPrimary() {
+        editing[side(light)] = PaletteBank.ORIGINAL;
         refresh();
     }
 
@@ -347,8 +350,6 @@ final class PaletteBankControls {
         int selected = selection();
         autoContrast.setChecked(automatic);
         autoContrast.setEnabled(editable);
-        contrastHelp.setEnabled(editable);
-        contrastHelp.setFocusable(editable);
         for (int i = 0; i < slots.length; i++) {
             int slot = i - 1;
             boolean primary = slot == PaletteBank.ORIGINAL;

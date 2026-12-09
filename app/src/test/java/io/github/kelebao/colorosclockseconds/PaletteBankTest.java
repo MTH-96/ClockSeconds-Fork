@@ -12,6 +12,33 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class PaletteBankTest {
+    @Test public void independentIconColorsSurviveModeChangesWithoutOverwritingBackups() {
+        PaletteBank bank = PaletteBank.defaults(PaletteBank.Target.ICONS);
+        PaletteBank.Palette dark = bank.slot(false, 0).withGradient(0xFFFFFFFF, 0xFFAABBCC);
+        PaletteBank.Palette light = bank.slot(true, 1).withGradient(0xFF432877, 0xFF664488);
+        PaletteBank saved = bank.withIconColors(dark, light, true)
+                .withPrimaryDirection(true, 5).withAutoContrast(true, true)
+                .withSlot(true, 2, light.withDirection(11));
+        PaletteBank restored = PaletteBank.decode(PaletteBank.Target.ICONS, saved.encode());
+        assertEquals(light, restored.iconPrimary(true));
+        assertEquals(dark, restored.iconPrimary(false));
+        assertTrue(restored.iconGradient());
+        assertEquals(5, restored.primaryDirection(true, 0));
+        PaletteBank mono = restored.withIconColors(dark, light, false);
+        assertEquals(light.withDirection(11), mono.slot(true, 2));
+        assertEquals(light, mono.iconPrimary(true));
+        assertTrue(!PaletteBank.decode(PaletteBank.Target.ICONS, mono.encode()).iconGradient());
+        assertNull(PaletteBank.decode(PaletteBank.Target.ICONS, bank.encode()).iconPrimary(false));
+    }
+
+    @Test public void lowerContrastBackupsDoNotDisplaceThePrimary() {
+        PaletteBank bank = PaletteBank.defaults(PaletteBank.Target.ICONS).withAutoContrast(true, true);
+        PaletteBank.Palette pale = new PaletteBank.Palette(0xFFF8F8F8, 0xFFF8F8F8, 0xFFF8F8F8);
+        for (int slot = 0; slot < PaletteBank.SLOT_COUNT; slot++) bank = bank.withSlot(true, slot, pale);
+        assertNull(bank.contrastOverride(true, 0xFFFFFFFF,
+                new PaletteBank.Palette(0xFFBBBBBB, 0xFFBBBBBB), true));
+    }
+
     @Test public void iconGradientEndpointsDoNotReplaceMonoColors() {
         PaletteBank bank = PaletteBank.defaults(PaletteBank.Target.ICONS);
         PaletteBank.Palette old = bank.slot(true, 1);

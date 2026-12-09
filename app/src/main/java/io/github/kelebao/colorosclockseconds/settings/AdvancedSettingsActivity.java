@@ -315,6 +315,7 @@ public class AdvancedSettingsActivity extends Activity {
             mOutlineControls.reload();
             mPaletteBank.reload();
             refreshPaletteEditor();
+            rebuildPresetRows();
             mPreviewClock.setAutoTick(true);
             mPreviewClock.refreshNow();
         }
@@ -361,6 +362,26 @@ public class AdvancedSettingsActivity extends Activity {
         // U-20261118⑪（01+光晕）：自适应与实时预览合并成一张卡，标题+问号整体居中，时间区加紫红光晕。
         root.addView(card());
         LinearLayout mergedCard = (LinearLayout) root.getChildAt(root.getChildCount() - 1);
+        Switch shadeClock = new Switch(this);
+        shadeClock.setText(R.string.settings_notification_clock);
+        shadeClock.setTextSize(13f);
+        shadeClock.setTextColor(text());
+        shadeClock.setMinHeight(dp(44));
+        shadeClock.setChecked(ClockSecondsConfig.isQsClockEnabled(getContentResolver()));
+        shadeClock.setOnClickListener(v -> {
+            boolean on = shadeClock.isChecked();
+            shadeClock.setEnabled(false);
+            SecureSettingWriter.write(this, ClockSecondsConfig.QS_CLOCK_ENABLED_KEY, on ? "1" : "0",
+                    new Intent(ClockSecondsConfig.ACTION_SET_QS_CLOCK)
+                            .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0), ok -> {
+                        if (!ok) {
+                            shadeClock.setChecked(!on);
+                            toastWriteFailed();
+                        }
+                        shadeClock.setEnabled(true);
+                    });
+        });
+        mergedCard.addView(shadeClock);
         buildAdaptiveRows(mergedCard);
         buildPreviewCard(mergedCard);
         // U-20261118⑬：用户要求卡片底边裁到时间下方，去掉光晕区多余留白；仅底部收窄。
@@ -1822,7 +1843,8 @@ public class AdvancedSettingsActivity extends Activity {
     private void openAllPresets() {
         // U-20261115⑰b：按来源页（单色/渐变）传类型，全量页沿用同一过滤语义。
         Intent i = new Intent(this, AdvancedSettingsActivity.class)
-                .putExtra(EXTRA_PAGE, mGradPage ? PAGE_ALL_GRAD : PAGE_ALL);
+                .putExtra(EXTRA_PAGE, mGradPage ? PAGE_ALL_GRAD : PAGE_ALL)
+                .putExtra(KEY_EDIT_LIGHT, mLightMode);
         if (editingPalette() == null) {
             startActivity(i);
         } else {
@@ -1996,7 +2018,8 @@ public class AdvancedSettingsActivity extends Activity {
     private boolean isPresetActive(Preset p, boolean light) {
         if (p.grad != null) {
             if (p.dir >= 0
-                    && editorDirection() != p.dir) {
+                    && PaletteBankSettings.open(this, PaletteBank.Target.CLOCK).current().primaryDirection(
+                            light, ClockSecondsConfig.getGradientDirection(getContentResolver())) != p.dir) {
                 return false;
             }
             for (int i = 0; i < p.grad.length; i++) {
@@ -2129,7 +2152,7 @@ public class AdvancedSettingsActivity extends Activity {
         add.setClickable(true);
         add.setFocusable(true);
         add.setOnClickListener(v -> saveCurrentColors(light));
-        if (getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false)) add.setVisibility(View.GONE);
+        if (getIntent().getBooleanExtra(EXTRA_PICK_PRESET, false) || light != mLightMode) add.setVisibility(View.GONE);
         return add;
     }
 

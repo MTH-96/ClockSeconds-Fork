@@ -27,7 +27,7 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 631
+        versionCode = 632
         versionName = "1.2.1"
         buildConfigField("String", "FORK_AUTHOR", "\"MTH-96\"")
         buildConfigField("String", "UPSTREAM_VERSION", "\"v1.6.36\"")

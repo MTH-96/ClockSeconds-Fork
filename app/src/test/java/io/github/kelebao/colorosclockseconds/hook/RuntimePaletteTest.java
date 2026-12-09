@@ -7,9 +7,45 @@ import io.github.kelebao.colorosclockseconds.PaletteBank;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 public class RuntimePaletteTest {
+    @Test public void batteryContrastUsesTheDisplayedRangeFromOneSceneCallback() {
+        int black = 0xFF000000, white = 0xFFFFFFFF;
+        PaletteBank.Palette primary = new PaletteBank.Palette(black, black, white)
+                .withGradient(black, black, black, black, white, white);
+        PaletteBank.Palette backup = new PaletteBank.Palette(black, black, black)
+                .withGradient(black, black, black, black, black, black);
+        PaletteBank bank = PaletteBank.defaults(PaletteBank.Target.BATTERY).withAutoContrast(true, true)
+                .withSlot(true, 0, backup);
+        RuntimePalette runtime = new RuntimePalette(PaletteBank.Target.BATTERY);
+        runtime.replace(bank);
+        for (boolean gradient : new boolean[]{true, false}) {
+            runtime.resolve(black, white, primary, gradient);
+            assertNull(runtime.colors(black, true, gradient, 0));
+            assertNull(runtime.colors(black, true, gradient, 1));
+            assertEquals(backup, runtime.colors(black, true, gradient, 2));
+        }
+    }
+
+    @Test public void iconsKeepPrimaryWithoutSceneAndChooseGradientBackupOnlyForMatchingScene() {
+        RuntimePalette runtime = new RuntimePalette(PaletteBank.Target.ICONS);
+        PaletteBank bank = PaletteBank.defaults(PaletteBank.Target.ICONS);
+        PaletteBank.Palette pale = new PaletteBank.Palette(0xFF131313, 0xFF242424, 0xFF353535)
+                .withGradient(0xFFFFFFFF, 0xFFEEEEEE);
+        PaletteBank.Palette dark = bank.slot(false, 0).withGradient(0xFF777777, 0xFFEEEEEE);
+        runtime.replace(bank.withIconColors(dark, pale, true).withAutoContrast(true, true));
+        int system = 0xFF000000;
+        assertEquals(pale, runtime.independentIconColors(system, true));
+        runtime.resolve(system, 0xFFFFFFFF, pale, true);
+        assertNotEquals(pale, runtime.independentIconColors(system, true));
+        assertEquals(pale, runtime.independentIconColors(system, false));
+        assertEquals(dark, runtime.independentIconColors(0xFFFFFFFF, true));
+        runtime.clearScene();
+        assertEquals(pale, runtime.independentIconColors(system, true));
+    }
+
     @Test
     public void newBackgroundCanChooseBackupWithoutAChangeInNativeTint() {
         int black = 0xFF000000;
